@@ -4,12 +4,16 @@ cd "$(dirname "$0")/.."
 export PYTHONDONTWRITEBYTECODE=1
 python3 -m unittest discover -s scripts/tests -p test_init.py -v
 if [[ ${1:-} != --build ]]; then exit 0; fi
-# Fixture copies deliberately exclude local.properties. Pass only the resolved SDK location.
-ANDROID_HOME=$(python3 -c 'import sys; sys.path.insert(0, "scripts"); from android import sdk; print(sdk().resolve())')
-export ANDROID_HOME
 workspace=$(mktemp -d)
 trap 'rm -rf "$workspace"' EXIT
+sdk_path() {
+    python3 -c 'import sys; sys.path.insert(0, "scripts"); from android import sdk; print(sdk().resolve())'
+}
 generate() (
+    # Copies exclude local.properties. Give Gradle just one canonical SDK path.
+    ANDROID_HOME=$(sdk_path)
+    export ANDROID_HOME
+    unset ANDROID_SDK_ROOT
     python3 -c 'import sys; sys.path.insert(0, "scripts/tests"); from test_init import copy_project; copy_project(sys.argv[1])' "$workspace/Generated $2"
     cd "$workspace/Generated $2"
     scripts/init-project.sh --name "$1" --package "$2" "${@:3}" --dry-run
@@ -42,4 +46,6 @@ PY
     fi
 )
 generate "Field Notes" me.example.fieldnotes
-generate "L'été & Ink" org.example.paper.reader --sample empty
+# Exercise the legacy environment through a symlink. AGP rejects two spellings of the same SDK.
+ln -s "$(sdk_path)" "$workspace/sdk"
+ANDROID_HOME="$workspace/sdk" ANDROID_SDK_ROOT="$workspace/sdk" generate "L'été & Ink" org.example.paper.reader --sample empty

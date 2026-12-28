@@ -8,14 +8,16 @@
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
 .DS_Store
-**/build/
+/build/
+/app/build/
 /captures
 .externalNativeBuild
 .cxx
 local.properties
 *.log
 reviews_triage/
-output/
+/output/
+/app/output/
 
 # Local Kotlin sessions and signing material
 .kotlin/

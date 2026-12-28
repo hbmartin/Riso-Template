@@ -1,5 +1,6 @@
 """Install a developer build or exercise an isolated, explicitly selected test target."""
 import argparse
+import errno
 import json
 import os
 import re
@@ -25,9 +26,33 @@ def record_install(path, serial, installed, pending=None, *, create=False):
             handle.flush()
             os.fsync(handle.fileno())
         if create:
-            os.link(snapshot, path)  # Exclusive creation, even if another run started after preflight.
-        else:
-            os.replace(snapshot, path)
+            try:
+                os.link(snapshot, path)
+                return
+            except OSError as error:
+                if error.errno not in {errno.EPERM, errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSYS}:
+                    raise
+            # Some shared filesystems have no hard links. Reserve the name exclusively
+            # before replacing it with the snapshot. No install can start until then.
+            path.touch(exist_ok=False)
+            try:
+                os.replace(snapshot, path)
+            except (OSError, KeyboardInterrupt):
+                path.unlink(missing_ok=True)
+                raise
+            return
+        os.replace(snapshot, path)
+
+
+def install_rejected(output):
+    # Android can refuse session creation before returning an INSTALL_* result.
+    # A transport error or an empty package query cannot prove an install failed.
+    return bool(re.search(
+        r'Failure \[INSTALL_(?:PARSE_)?FAILED_[A-Z0-9_]+(?:\]|:)'
+        r'|\bSecurityException: User restriction prevents installing\b'
+        r'|\bIOException: Requested internal only, but not enough space\b',
+        output,
+    ))
 
 
 def parse_result(output, test_class, method):
@@ -123,8 +148,7 @@ class Device:
                 try:
                     self.install(artifact)
                 except CommandFailed as error:
-                    # Only an explicit package-manager rejection rules out a completed install.
-                    if re.search(r'Failure \[INSTALL_(?:PARSE_)?FAILED_[A-Z0-9_]+(?:\]|:)', error.output):
+                    if install_rejected(error.output):
                         pending = None
                     raise
                 installed.append(name)

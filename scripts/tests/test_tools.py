@@ -1,3 +1,4 @@
+import errno
 import io
 import json
 import subprocess
@@ -7,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import android
@@ -21,6 +23,63 @@ def result():
 
 
 class ToolsTest(unittest.TestCase):
+    def test_lint_ignores_dependency_freshness_only(self):
+        lint = ET.parse(android.ROOT / 'app/lint.xml')
+        ignored = [issue.get('id') for issue in lint.findall("issue[@severity='ignore']")]
+        self.assertEqual(ignored, ['GradleDependency'])
+        self.assertIn('lint.warningsAsErrors = true', (android.ROOT / 'app/build.gradle.kts').read_text())
+
+    def test_backup_and_transfer_exclude_every_storage_domain(self):
+        main = android.ROOT / 'app/src/main'
+        app = ET.parse(main / 'AndroidManifest.xml').find('application')
+        android_ns = '{http://schemas.android.com/apk/res/android}'
+        self.assertEqual(app.get(android_ns + 'allowBackup'), 'false')
+        self.assertEqual(app.get(android_ns + 'fullBackupContent'), 'false')
+        self.assertEqual(app.get(android_ns + 'dataExtractionRules'), '@xml/backup_rules')
+        rules = ET.parse(main / 'res/xml/backup_rules.xml')
+        domains = {'root', 'file', 'database', 'sharedpref', 'external',
+                   'device_root', 'device_file', 'device_database', 'device_sharedpref'}
+        for section in ('cloud-backup', 'device-transfer'):
+            with self.subTest(section=section):
+                excluded = rules.findall(f"{section}/exclude[@path='.']")
+                self.assertEqual({item.get('domain') for item in excluded}, domains)
+
+    def test_hidden_untracked_source_blocks_release_record_and_signing(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(android, 'ROOT', Path(folder)):
+            root = android.ROOT
+            git = ['git', '-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Test',
+                   '-c', 'user.email=test@example.org']
+            subprocess.run([*git, 'init', '-q'], cwd=root, check=True)
+            subprocess.run([*git, 'config', 'status.showUntrackedFiles', 'no'], cwd=root, check=True)
+            subprocess.run([*git, 'commit', '-q', '--allow-empty', '--no-gpg-sign', '-m', 'fixture'],
+                           cwd=root, check=True)
+            subprocess.run([*git, 'tag', '--no-sign', 'v1.0'], cwd=root, check=True)
+            self.assertEqual(sign.validate_tag('v1.0', '1.0'), android.clean_commit())
+            source = root / 'app/src/main/kotlin/Extra.kt'
+            source.parent.mkdir(parents=True)
+            source.write_text('class Extra')
+            self.assertEqual(android.run('git', 'status', '--porcelain'), '')
+            self.assertIsNone(android.clean_commit())
+            with self.assertRaisesRegex(ValueError, 'clean tagged checkout'):
+                sign.validate_tag('v1.0', '1.0')
+
+            # Simulate the build keeping its APK after the stray source is removed.
+            reports = root / 'build/reports'
+            reports.mkdir(parents=True)
+            stamp = reports / 'checked-apk.txt'
+            stamp.write_text('stale digest')
+            run = android.run
+            with (
+                patch.object(android, 'REPORTS', reports),
+                patch.object(android, 'gradle'),
+                patch.object(android, 'run', side_effect=lambda *cmd, **kw: run(*cmd) if cmd[0] == 'git' else ''),
+                patch.object(android, 'apk_in', return_value=source),
+                patch.object(android, 'inspect_release'),
+            ):
+                android.release()
+            source.unlink()
+            self.assertFalse(stamp.exists())
+
     def test_gradle_coordinates_with_inline_comments(self):
         config = '''namespace = "org.notes" // Keep this comment
 applicationId =
@@ -50,16 +109,43 @@ versionName = "1.1" // Release tag
     def test_interrupted_install_keeps_pending(self):
         self.check_failed_install(KeyboardInterrupt(), pending=True)
 
+    def test_recovery_without_hard_links_still_requires_exclusive_creation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'sandbox-install.json'
+            for code in (errno.EPERM, errno.ENOTSUP, errno.ENOSYS):
+                with self.subTest(code=code), patch.object(device.os, 'link', side_effect=OSError(code, 'unsupported')):
+                    device.record_install(path, 'demo', [], create=True)
+                    with self.assertRaises(FileExistsError):
+                        device.record_install(path, 'other', [], create=True)
+                    self.assertEqual(json.loads(path.read_text()), {'serial': 'demo', 'installed': [], 'pending': None})
+                    path.unlink()
+                    with patch.object(device.os, 'replace', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+                        device.record_install(path, 'demo', [], create=True)
+                    self.assertFalse(path.exists())
+            with patch.object(device.os, 'link', side_effect=OSError(errno.EIO, 'disk failure')):
+                with self.assertRaisesRegex(OSError, 'disk failure'):
+                    device.record_install(path, 'demo', [], create=True)
+                self.assertFalse(path.exists())
+
     def test_lost_device_keeps_pending(self):
         self.check_failed_install(android.CommandFailed(1, 'adb: device offline'), pending=True)
+        self.check_failed_install(android.CommandFailed(1, 'java.io.IOException: broken pipe'), pending=True)
+
+    def test_denied_install_session_permits_retry(self):
+        for refusal in ('java.lang.SecurityException: User restriction prevents installing',
+                        'java.io.IOException: Requested internal only, but not enough space'):
+            with self.subTest(refusal=refusal):
+                self.check_failed_install(android.CommandFailed(1, refusal), pending=False)
 
     def test_rejected_install_permits_retry(self):
         output = 'adb: failed to install app.apk: Failure [INSTALL_FAILED_USER_RESTRICTED: denied]'
-        error = subprocess.CalledProcessError(7, ['adb', 'install'], output=output)
+        error = subprocess.CalledProcessError(7, ['adb', 'install'], output='Streaming', stderr=output)
         with patch.object(subprocess, 'run', side_effect=error), redirect_stderr(io.StringIO()):
             with self.assertRaises(android.CommandFailed) as caught:
                 android.run('adb', 'install')
         self.assertEqual(caught.exception.code, 7)
+        self.assertIn('Streaming', caught.exception.output)
+        self.assertIn(output, caught.exception.output)
         self.check_failed_install(caught.exception, pending=False)
 
     def check_failed_install(self, error, pending):
@@ -142,6 +228,27 @@ versionName = "1.1" // Release tag
         with patch.object(target, 'adb', side_effect=['package:' + name, '', 'package:' + name]) as adb:
             target.prepare_packages([name], True)
             adb.assert_any_call('shell', 'pm', 'enable', name)
+
+    def test_adb_startup_notices_do_not_change_device_state(self):
+        with tempfile.TemporaryDirectory() as folder:
+            fake = Path(folder) / 'adb'
+            fake.write_text("""#!/bin/sh
+echo '* daemon started successfully' >&2
+shift 2
+case "$*" in
+  get-state) echo device ;;
+  "shell getprop sys.boot_completed") echo 1 ;;
+  "shell getprop ro.build.version.sdk") echo 37 ;;
+  "shell getprop "*) echo demo ;;
+  "shell df -k /data") echo '/dev/mock 500000 100000 400000' ;;
+  "shell pm path android") echo package:android ;;
+  *) exit 4 ;;
+esac
+""")
+            fake.chmod(0o700)
+            with patch.object(device, 'tool', return_value=str(fake)), redirect_stderr(io.StringIO()) as log:
+                self.assertEqual(device.Device('demo').preflight()['product.model'], 'demo')
+            self.assertIn('daemon started', log.getvalue())
 
     def test_adb_checks_before_mutation(self):
         with tempfile.TemporaryDirectory() as folder:

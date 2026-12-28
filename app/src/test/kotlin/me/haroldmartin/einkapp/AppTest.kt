@@ -1,10 +1,16 @@
 package me.haroldmartin.einkapp
 
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -18,6 +24,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import me.haroldmartin.einkapp.settings.Settings
 import me.haroldmartin.einkapp.settings.SettingsModel
 import me.haroldmartin.einkapp.settings.SettingsStore
@@ -34,8 +41,17 @@ class AppTest {
     private class Memory : SettingsStore {
         var saved = Settings()
         var fail = false
-        override suspend fun read(): Settings = if (fail) throw IOException() else saved
+        var readGate: CompletableDeferred<Unit>? = null
+        var writeGate: CompletableDeferred<Unit>? = null
+        var readCount = 0
+        override suspend fun read(): Settings {
+            readCount++
+            readGate?.await()
+            return if (fail) throw IOException() else saved
+        }
+
         override suspend fun save(settings: Settings) {
+            writeGate?.await()
             if (fail) throw IOException()
             saved = settings
         }
@@ -43,8 +59,12 @@ class AppTest {
 
     private val store = Memory()
 
-    private fun openSettings() {
+    private fun openSettings(keyboard: Boolean = false) {
         ui.setContent {
+            val input = LocalInputModeManager.current
+            LaunchedEffect(keyboard) {
+                if (keyboard) input.requestInputMode(InputMode.Keyboard)
+            }
             val model = androidx.compose.runtime.remember { SettingsModel(store) }
             val state by model.state.collectAsState()
             App(state, model::update, model::retry)
@@ -61,6 +81,40 @@ class AppTest {
         ui.onNodeWithText("Back").performClick()
         ui.onNodeWithText("Settings").assertHasClickAction()
         assertEquals(Settings(ThemeChoice.Ink, false), store.saved)
+    }
+
+    @Test
+    fun keyboardFocusSurvivesSlowWrite() {
+        val gate = CompletableDeferred<Unit>()
+        store.writeGate = gate
+        openSettings(keyboard = true)
+        val ink = ui.onNodeWithText("Ink")
+        ink.performSemanticsAction(SemanticsActions.RequestFocus)
+        ink.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        ink.assertIsFocused().assertIsEnabled()
+        ui.onNodeWithText("Hardware paging").assertIsEnabled()
+        ui.onNodeWithText("System").assertIsSelected()
+        gate.complete(Unit)
+        ink.assertIsSelected().assertIsFocused()
+    }
+
+    @Test
+    fun slowReadRetryKeepsSettingsVisibleAndProtectsStoredValues() {
+        store.fail = true
+        store.saved = Settings(ThemeChoice.Paper, false)
+        openSettings(keyboard = true)
+        store.fail = false
+        val gate = CompletableDeferred<Unit>()
+        store.readGate = gate
+        val retry = ui.onNodeWithText("Retry")
+        retry.performSemanticsAction(SemanticsActions.RequestFocus)
+        retry.performKeyInput { pressKey(Key.Enter) }
+        retry.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        ui.onNodeWithText("Hardware paging").assertIsNotEnabled()
+        assertEquals(2, store.readCount)
+        gate.complete(Unit)
+        ui.onNodeWithText("Paper").assertIsSelected()
+        ui.onNodeWithText("Hardware paging").assertIsEnabled().assertIsOff()
     }
 
     @Test

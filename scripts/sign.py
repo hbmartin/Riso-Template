@@ -7,7 +7,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from android import REPORTS, ROOT, apk_in, coordinates, inspect, require, run, tool
+from android import REPORTS, ROOT, apk_in, clean_commit, coordinates, inspect, require, run, tool
 
 
 def sha(path):
@@ -22,10 +22,10 @@ def required(name):
 def validate_tag(tag, version):
     require(tag == 'v' + version and re.fullmatch(r'v\d+(?:\.\d+)+(?:[.-][a-zA-Z0-9.-]+)?', tag),
             f'Expected release tag v{version}')
-    commit = run('git', 'rev-parse', 'HEAD').strip()
+    commit = clean_commit()
+    require(commit, 'Use a clean tagged checkout')
     require(run('git', 'rev-parse', '--verify', 'refs/tags/' + tag + '^{commit}').strip() == commit,
             'Tag does not point at HEAD')
-    require(not run('git', 'status', '--porcelain', '--untracked-files=normal').strip(), 'Use a clean tagged checkout')
     return commit
 
 

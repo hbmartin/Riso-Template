@@ -78,9 +78,24 @@ class InitializerTest(unittest.TestCase):
 
     def test_invalid_input(self):
         for name, package in [('', PACKAGE), (' ', PACKAGE), (NAME, 'org.class.app'), (NAME, 'Org.test'),
-                              (NAME, '../escape'), (NAME, 'org..app'), (NAME, init.BASE)]:
+                              (NAME, '../escape'), (NAME, 'org..app'), (NAME, init.BASE),
+                              (NAME, 'com.my_company.notes'), (NAME, 'org2.notes')]:
             with self.assertRaises(ValueError):
                 init.plan(name, package)
+
+    def test_build_and_output_packages_are_tracked(self):
+        git = ['git', '-c', 'core.excludesFile=/dev/null']
+        subprocess.run([*git, 'init', '-q'], check=True)
+        self.cli(ARGS[:-1] + ['build.buf2.output'])
+        for folder in ('build', 'output', 'app/build', 'app/output'):
+            Path(folder).mkdir()
+            (Path(folder) / 'artifact').touch()
+        subprocess.run([*git, 'add', '-A'], check=True)
+        staged = subprocess.check_output([*git, 'ls-files'], text=True).splitlines()
+        sources = {str(path) for path in Path('app/src').rglob('*.kt')}
+        self.assertIn('app/src/main/kotlin/build/buf2/output/Home.kt', sources)
+        self.assertEqual({name for name in staged if name.endswith('.kt')}, sources)
+        self.assertFalse(any(name.endswith('/artifact') for name in staged))
 
     def test_shared_prefix_allows_new_identity_and_still_rejects_stale_references(self):
         package = init.BASE + 'notes'
@@ -160,17 +175,13 @@ class InitializerTest(unittest.TestCase):
                 self.cli(['scripts/init-project.sh', '--rollback'])
             self.assertEqual(snapshot(), before)
 
+    def interrupt_before_retirement(self):
+        with patch.object(init, 'retire_journal', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            init.apply(init.plan(NAME, PACKAGE))
+
     def test_stub_recovers_after_cleanup_failure_and_checks_the_backup(self):
         before = snapshot()
-        remove = shutil.rmtree
-
-        def fail_cleanup(path, *args, **kwargs):
-            if path == init.JOURNAL:
-                raise OSError('interrupted cleanup')
-            remove(path, *args, **kwargs)
-
-        with patch.object(shutil, 'rmtree', fail_cleanup), self.assertRaisesRegex(OSError, 'interrupted cleanup'):
-            init.apply(init.plan(NAME, PACKAGE))
+        self.interrupt_before_retirement()
         rollback = ['scripts/init-project.sh', '--rollback']
         backup = init.JOURNAL / 'before' / init.SCRIPT
         original = backup.read_bytes()
@@ -179,6 +190,63 @@ class InitializerTest(unittest.TestCase):
         backup.write_bytes(original)
         self.cli(rollback)
         self.assertEqual(snapshot(), before)
+
+    def test_rollback_preflights_all_backups_and_new_edits(self):
+        original = snapshot()
+        self.interrupt_before_retirement()
+        for path, message in [(init.JOURNAL / 'before' / HOME, 'backup'),
+                              (next(Path('app/src/main').rglob('Home.kt')), 'New edits')]:
+            data = path.read_bytes()
+            if message == 'backup':
+                path.unlink()
+            else:
+                path.write_bytes(data + b'// new work')
+            before = snapshot()
+            self.assertIn(message, self.cli(['scripts/init-project.sh', '--rollback'], success=False))
+            self.assertEqual(snapshot(), before)
+            path.write_bytes(data)
+        self.cli(['scripts/init-project.sh', '--rollback'])
+        self.assertEqual(snapshot(), original)
+
+    def test_missing_active_marker_cannot_discard_changes(self):
+        self.interrupt_before_retirement()
+        (init.JOURNAL / 'active').unlink()
+        before = snapshot()
+        self.assertIn('Missing active marker', self.cli(['scripts/init-project.sh', '--rollback'], success=False))
+        self.assertEqual(snapshot(), before)
+
+    def test_rollback_can_resume_after_consuming_a_backup(self):
+        before = snapshot()
+        self.interrupt_before_retirement()
+        replace = init.replace
+
+        def interrupt(path, staged):
+            replace(path, staged)
+            raise KeyboardInterrupt
+
+        with patch.object(init, 'replace', interrupt), self.assertRaises(KeyboardInterrupt):
+            init.rollback()
+        self.assertFalse((init.JOURNAL / 'before' / init.SCRIPT).exists())
+        self.cli(['scripts/init-project.sh', '--rollback'])
+        self.assertEqual(snapshot(), before)
+
+    def test_interrupted_deletion_only_affects_retired_files(self):
+        remove = shutil.rmtree
+
+        def interrupt(path, *args, **kwargs):
+            retired = Path(path) / 'retired'
+            if retired.exists():
+                self.assertFalse(init.JOURNAL.exists())
+                (retired / 'active').unlink()
+                raise KeyboardInterrupt
+            remove(path, *args, **kwargs)
+
+        with patch.object(shutil, 'rmtree', interrupt), self.assertRaises(KeyboardInterrupt):
+            init.apply(init.plan(NAME, PACKAGE))
+        self.assertFalse(init.JOURNAL.exists())
+        self.assertIn('Already initialized', self.cli())
+        self.cli(['scripts/init-project.sh', '--rollback'], success=False)
+        self.assertTrue(init.RECORD.exists())
 
     def test_stale_plan_cannot_undo_another_successful_run(self):
         changes = init.plan(NAME, PACKAGE)

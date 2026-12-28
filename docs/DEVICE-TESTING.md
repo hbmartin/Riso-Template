@@ -21,7 +21,7 @@ The device helper builds with `-PisolatedDeviceTest`, which replaces `.debug` wi
 3. Require a complete pass for each named test. Save device information, test results and the synthetic screenshot in `build/reports/device/`. The serial is for local selection only. Review any new fixture data before sharing reports.
 4. Remove the test APK and sandbox installed by this run. Preserve ordinary debug and release installations.
 
-If the run is interrupted, inspect `build/sandbox-install.json` before cleaning build output. Match its serial to the connected device. Check each name under `installed` and any `pending` package with `adb -s SERIAL shell pm path PACKAGE`.
+After an explicit package rejection, a user restriction or a refusal for insufficient internal storage, fix the cause and retry. If the run is interrupted, inspect `build/sandbox-install.json` before cleaning build output. Match its serial to the connected device. Check each name under `installed` and any `pending` package with `adb -s SERIAL shell pm path PACKAGE`.
 
 An install recorded as `pending` may have completed before ADB lost contact. The runner only uninstalls packages it confirmed installing. A pending entry alone cannot establish ownership. If ownership is clear, remove that run's package with `adb -s SERIAL uninstall PACKAGE`, test APK first. Remove the local recovery file once those packages are absent. If ownership is unclear, keep the packages and use a fresh emulator. Do not clear an existing app to unblock the test.
 
@@ -31,6 +31,7 @@ Run on an API 29 phone, an API 37 phone and a wide window. Include a real BOOX N
 
 - Cold-start with both system palettes. Inspect the splash, background, bar contrast and any flash when a stored override differs. Confirm static content stops redrawing. Check small launcher icons on both backgrounds.
 - Use Settings, Back, rotation, split screen, gesture and three-button navigation. At 200% text size, wrap labels, reach the last action and check the page buttons where space permits. Repeat in RTL. If the feature uses a keyboard, check access to actions while the IME is visible.
+- Focus Ink with the keyboard or D-pad and press Enter. Check that the row keeps focus through the save, the other controls stay legible and the next directional key moves from Ink.
 - In debug, open **Settings → Diagnostics**. Compare measured window dimensions, scale, palette and input mode. Select **Long item**, focus the read-only pane with a keyboard or directional input and observe its focus, viewport and last movement. **Reset** returns to empty content. **Right to left** exercises Arabic text.
 - Drag the content. It follows the finger and snaps on release. With hardware paging enabled, Page Down or Volume Down advances a focused overflowing pane. Page Up or Volume Up goes back. An enclosing scroll can take over at a nested boundary. At the outer boundary a volume key reaches Android. Confirm it never activates an adjacent control. With paging off, volume keys control sound, Page keys keep platform scrolling and touch still snaps.
 - Exercise **Load failure** and **Write failure**. The message and Retry must stay available. Change settings inside a recovered example and leave Diagnostics. Confirm the real preferences are unaffected. No diagnostics entry should appear in a release.

@@ -25,16 +25,20 @@ class CommandFailed(SystemExit):
         self.output = output or ''
 
 
-def run(*cmd, timeout=120, capture=True):
+def run(*cmd, timeout=120, capture=True, merge_stderr=False):
+    stderr = subprocess.STDOUT if merge_stderr else subprocess.PIPE
     try:
         result = subprocess.run(cmd, cwd=ROOT, text=True, timeout=timeout, check=True,
                                 stdout=subprocess.PIPE if capture else None,
-                                stderr=subprocess.STDOUT if capture else None)
+                                stderr=stderr if capture else None)
+        if result.stderr:
+            print(result.stderr, end='', file=sys.stderr)
         return result.stdout
     except subprocess.CalledProcessError as exc:
-        print(exc.stdout or '', file=sys.stderr)
+        output = '\n'.join(stream for stream in (exc.stdout, exc.stderr) if stream)
+        print(output, file=sys.stderr)
         print(f'Failed ({exc.returncode}): {cmd[0]} {cmd[1]}', file=sys.stderr)
-        raise CommandFailed(exc.returncode, exc.stdout) from exc
+        raise CommandFailed(exc.returncode, output) from exc
     except subprocess.TimeoutExpired as exc:
         raise ValueError(f'Timed out after {timeout}s: {cmd[0]} {cmd[1]}') from exc
 
@@ -58,7 +62,8 @@ def tool(name):
 
 def check_tools():
     java = Path(os.environ['JAVA_HOME']) / 'bin/java' if os.getenv('JAVA_HOME') else 'java'
-    require(re.search(r'version "21[."]', run(java, '-version')), 'Set JAVA_HOME and PATH to JDK 21.')
+    require(re.search(r'version "21[."]', run(java, '-version', merge_stderr=True)),
+            'Set JAVA_HOME and PATH to JDK 21.')
     require((sdk() / 'platforms/android-37.1/android.jar').is_file(), 'Install platforms;android-37.1 in SDK Manager.')
     tool('aapt2')
 
@@ -129,7 +134,7 @@ def inspect_release(apk, graph):
 
 
 def clean_commit():
-    if (ROOT / '.git').exists() and not run('git', 'status', '--porcelain').strip():
+    if (ROOT / '.git').exists() and not run('git', 'status', '--porcelain', '--untracked-files=normal').strip():
         return run('git', 'rev-parse', 'HEAD').strip()
     return None
 
