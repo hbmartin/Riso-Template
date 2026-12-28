@@ -4,6 +4,9 @@ cd "$(dirname "$0")/.."
 export PYTHONDONTWRITEBYTECODE=1
 python3 -m unittest discover -s scripts/tests -p test_init.py -v
 if [[ ${1:-} != --build ]]; then exit 0; fi
+# Fixture copies deliberately exclude local.properties. Pass only the resolved SDK location.
+ANDROID_HOME=$(python3 -c 'import sys; sys.path.insert(0, "scripts"); from android import sdk; print(sdk().resolve())')
+export ANDROID_HOME
 workspace=$(mktemp -d)
 trap 'rm -rf "$workspace"' EXIT
 generate() (

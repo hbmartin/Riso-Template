@@ -6,7 +6,7 @@
 
 **Status** · Design and work breakdown. The commands and filenames below describe the proposed repository. Use them as acceptance targets when implementing the template.
 
-[Repository](#4-repository-structure) · [Initialization](#5-first-run-experience-and-initialization) · [App shell](#6-app-shell-and-interaction-rules) · [Sample](#7-reading-list-reference-app) · [CI](#8-developer-workflow-and-ci) · [Device tests](#9-device-isolation-and-acceptance) · [Work sequence](#11-implementation-sequence)
+[Repository](#4-repository-structure) · [Initialization](#5-first-run-experience-and-initialization) · [App shell](#6-app-shell-and-interaction-rules) · [CI](#8-developer-workflow-and-ci) · [Device tests](#9-device-isolation-and-acceptance) · [Work sequence](#11-implementation-sequence)
 
 ## 1. What the template should deliver
 

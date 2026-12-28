@@ -1,0 +1,6 @@
+rules:
+  - id: explicit-android-sdk-tool
+    message: Use the SDK command-line tools under $ANDROID_HOME/cmdline-tools/latest/bin on hosted runners.
+    languages: [generic]
+    severity: ERROR
+    pattern-regex: '(?m)(?:^[ \t]*(?:-?[ \t]*run:[ \t]*)?|(?:&&|\|\||[;|])[ \t]*)(?:sdkmanager|avdmanager)(?=[ \t]|$)'

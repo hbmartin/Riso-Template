@@ -64,7 +64,7 @@ def gradle(*tasks):
 def coordinates():
     config = (ROOT / 'app/build.gradle.kts').read_text()
     def field(name):
-        match = re.findall(r'^\s*' + name + r'\s*=\s*"?([\w.-]+)"?\s*$', config, re.M)
+        match = re.findall(r'^[ \t]*' + name + r'[ \t]*=[ \t]*"?([\w.-]+)"?[ \t]*(?://[^\r\n]*)?$', config, re.M)
         require(len(match) == 1, f'Cannot resolve {name} in app/build.gradle.kts')
         return match[0]
     return field('applicationId'), field('namespace'), field('versionName'), field('versionCode')

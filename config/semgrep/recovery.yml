@@ -1,0 +1,20 @@
+rules:
+  - id: atomic-sandbox-recovery
+    message: Publish sandbox state with record_install so an interrupted write preserves the previous snapshot.
+    languages: [python]
+    severity: ERROR
+    patterns:
+      - pattern-either:
+          - pattern: recovery.write_text(...)
+          - pattern: recovery.write_bytes(...)
+          - pattern: recovery.open("w", ...)
+          - pattern: open(recovery, "w", ...)
+          - patterns:
+              - pattern-inside: |
+                  def record_install($PATH, ...):
+                    ...
+              - pattern-either:
+                  - pattern: $PATH.write_text(...)
+                  - pattern: $PATH.write_bytes(...)
+                  - pattern: $PATH.open("w", ...)
+                  - pattern: open($PATH, "w", ...)

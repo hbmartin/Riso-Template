@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "intro": "e4c249c172d29d2f1eb501bc13198dce74456c15f8b3eea9d1027350a5b2770f",
   "files": {
-    ".github/workflows/template.yml": "d237b1b08c2f2c6aa9a78ea2d311629e32ad99aefab1fdbd9edd14efdbf8b865",
-    "PLAN-EINK-APP-TEMPLATE.md": "7643300ecd00f175207030ff6bce6fb71b234152d91529f09101bff783dcacf1",
+    ".github/workflows/template.yml": "e91a52c1b0da88cef580b54a372e3c65cb7a2f5cd220a20871044fa90335926d",
+    "PLAN-EINK-APP-TEMPLATE.md": "9649508ebb418704f0221714c85b3270d2531cf75b49d75b783a12035cca1283",
     "PROGRESS.md": "1040b726efd01fca3312ae5d0d5f961a40a5ccbc3fc4296f1c93e8ad6356b304",
     "README.md": "8acc0463599f54fb37cafef8a267e7110b73be9bce43e47ef0bb8ce2aeeb3b40",
     "app/build.gradle.kts": "435f1ae470bdc62f3012699f390b5af3fb3b1ee01f97c154cdedce51b96bbe9a",
@@ -20,10 +20,10 @@
     "app/src/release/kotlin/me/haroldmartin/einkapp/diagnostics/Diagnostics.kt": "3fc0e916714895b512864d324fc4b29bcc7a3a7ac7301440d75ad40fdeb40253",
     "app/src/screenshotTest/kotlin/preview/Screens.kt": "5075a502cea3f04fe8806b0d2ab3aba549f77f58efea6688549861c4bb0713ee",
     "app/src/test/kotlin/me/haroldmartin/einkapp/AppTest.kt": "6ea1158441c1f5cf5f363d38ea4e6f6363000cab5d5de7d040c0baf2d5421892",
-    "scripts/init_project.py": "7df99ebfc0d5e7c52bff573017393e3b10c47dc1bfbe34aeb023708a888ac071",
+    "scripts/init_project.py": "da5916ced378f92ae8c48538d69ec25fb424ee359f0fbf0ed658f81bfbe1266e",
     "scripts/record-template.py": "0369af6df58dcd91226a34a135a9aae35a429038ff6491dcae4ea88862d9c2b5",
-    "scripts/test-template.sh": "5f9b68ac13dcbe62ad8977e1dbefe988282fa6673cab41d48faede530e90c6d8",
-    "scripts/tests/test_init.py": "e0b1d333f6ed5b1d6c7799b406fff72fa6fe686e8405b9a143d43f576f3eb9ce",
+    "scripts/test-template.sh": "4c5b6bcb3f168cf227fd6c5f4f4145457fad32c8ba5034692d86ad51effed312",
+    "scripts/tests/test_init.py": "4b96e6d2319d0f93d7e5b051c8da5729cda7ec725079f2498c8f4e193304c933",
     "settings.gradle.kts": "841c108e1768ec755eb720f7dd74d020fcb840a9386f465451a312ae8c83cb1f"
   }
 }

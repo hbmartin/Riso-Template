@@ -14,6 +14,7 @@ from pathlib import Path
 
 BASE = 'me.haroldmartin.einkapp'
 SOURCE = BASE.replace('.', '/')
+REFERENCE = re.compile(r'\b(?:' + re.escape(BASE) + '|' + re.escape(SOURCE) + r')\b')
 INVENTORY = Path('scripts/template-files.json')
 SCRIPT = Path('scripts/init_project.py')
 JOURNAL = Path('.riso-init')
@@ -38,10 +39,20 @@ transient true try typealias typeof val var vararg void volatile when where whil
 
 STUB = b'''"""Verify identity on repeat runs. The template generator has been removed."""
 import argparse
+import hashlib
 import json
+import os
+import sys
 from pathlib import Path
 
 parser = argparse.ArgumentParser()
+if sys.argv[1:] == ["--rollback"]:
+    backup = Path(".riso-init/before/scripts/init_project.py")
+    if (not backup.is_file() or backup.resolve() != backup.absolute()
+            or hashlib.sha256(backup.read_bytes()).hexdigest() != "GENERATOR_DIGEST"):
+        parser.error("No intact interrupted initialization to roll back.")
+    os.execv(sys.executable, [sys.executable, "-I", "-B", str(backup), "--rollback"])
+
 parser.add_argument("--name", required=True)
 parser.add_argument("--package", required=True)
 parser.add_argument("--sample", choices=["empty"])
@@ -134,7 +145,7 @@ def render(path, text, name, package, manifest):
                 return (line.startswith(('import java.', 'import javax.', 'import kotlin.', 'import kotlinx.')), line)
             return '\n'.join(sorted(lines, key=group)) + '\n'
         text = re.sub(r'^(?:import [a-zA-Z0-9_.*]+\n)+', ordered, text, flags=re.M)
-    check(BASE not in text and SOURCE not in text, f'Unrecognized reference to the template package in {path}')
+    check(not REFERENCE.search(text), f'Unrecognized reference to the template package in {path}')
     return text.encode()
 
 
@@ -148,7 +159,7 @@ def plan(name, package):
     check(REMOVE | {GRADLE, SETTINGS, STRINGS, README, SCRIPT} <= files.keys(), 'Incomplete template inventory')
     sources = {p for p in files if p.suffix == '.kt'}
     for extra in set(safe(Path('app/src')).rglob('*.kt')) - sources:
-        check(SOURCE not in str(extra) and BASE not in safe(extra).read_text(),
+        check(not REFERENCE.search(str(extra)) and not REFERENCE.search(safe(extra).read_text()),
               f'Additional Kotlin file needs a package decision: {extra}')
     changes = {}
     for path in sorted(files):
@@ -175,7 +186,7 @@ def plan(name, package):
     changes[INVENTORY] = (inventory, None, INVENTORY.stat().st_mode)
     script = safe(SCRIPT).read_bytes()
     check(digest(script) == files[SCRIPT], f'Changed during preflight: {SCRIPT}')
-    changes[SCRIPT] = (script, STUB, SCRIPT.stat().st_mode)
+    changes[SCRIPT] = (script, STUB.replace(b'GENERATOR_DIGEST', digest(script).encode()), SCRIPT.stat().st_mode)
     return changes
 
 
@@ -189,6 +200,10 @@ def replace(path, staged):
 
 def rollback():
     journal = json.loads(safe(JOURNAL / 'plan.json').read_bytes())
+    # An interruption before snapshot validation leaves the project unchanged.
+    if not safe(JOURNAL / 'active').is_file():
+        shutil.rmtree(JOURNAL)
+        return
     for entry in reversed(journal['files']):
         path = safe(Path(entry['path']))
         current = digest(contents(path))
@@ -211,7 +226,7 @@ def rollback():
 def apply(changes):
     entries, directories = [], set()
     # The journal appears atomically, before the first mutation. It lives outside Gradle outputs.
-    with tempfile.TemporaryDirectory(dir=Path.cwd().parent, prefix='.riso-') as scratch:
+    with tempfile.TemporaryDirectory(dir=Path.cwd(), prefix='.riso-stage-') as scratch:
         stage = Path(scratch) / 'transaction'
         for path, (before, after, mode) in changes.items():
             check(contents(path) == before, f'Changed during preflight: {path}')
@@ -226,6 +241,15 @@ def apply(changes):
         (stage / 'plan.json').write_text(json.dumps(dict(files=entries, directories=sorted(directories))))
         check(not safe(JOURNAL).exists(), 'Another initialization is running')
         stage.rename(JOURNAL)
+    # A different run may have completed between staging and claiming the journal.
+    # Never restore another run's output just because it matches our intended changes.
+    try:
+        for path, (before, _, _) in changes.items():
+            check(contents(path) == before, f'Changed during staging: {path}')
+        (JOURNAL / 'active').touch(exist_ok=False)
+    except (Exception, KeyboardInterrupt):
+        shutil.rmtree(JOURNAL)
+        raise
     try:
         for path, (before, after, _) in changes.items():
             check(contents(path) == before, f'File changed before apply: {path}')
