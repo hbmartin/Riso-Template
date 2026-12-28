@@ -22,3 +22,9 @@ output/
 keystore.properties
 *.jks
 *.keystore
+*.p12
+*.pfx
+
+# Local project initialization recovery and Python caches
+/.riso-init/
+__pycache__/

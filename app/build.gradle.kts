@@ -4,10 +4,14 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.detekt)
+    alias(libs.plugins.screenshot)
 }
 
 android {
-    namespace = "me.haroldmartin.einktodos"
+    experimentalProperties["android.experimental.enableScreenshotTest"] = true
+    lint.warningsAsErrors = true
+    testOptions.unitTests.isIncludeAndroidResources = true
+    namespace = "me.haroldmartin.einkapp"
     // Compose 1.13.1's AARs require compileSdk 37.1 or later.
     compileSdk {
         version = release(37) {
@@ -16,7 +20,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "me.haroldmartin.einktodos"
+        applicationId = "me.haroldmartin.einkapp"
         minSdk = 29
         targetSdk = 37
         versionCode = 1
@@ -29,9 +33,7 @@ android {
 
     buildTypes {
         debug {
-            if (providers.gradleProperty("isolatedDeviceTest").isPresent) {
-                applicationIdSuffix = ".sandbox"
-            }
+            applicationIdSuffix = if (providers.gradleProperty("isolatedDeviceTest").isPresent) ".sandbox" else ".debug"
         }
         release {
             isMinifyEnabled = true
@@ -58,8 +60,10 @@ kotlin {
 }
 
 dependencies {
-    implementation(libs.androidx.lifecycle.process)
+    implementation(libs.androidx.core)
     implementation(libs.androidx.lifecycle.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.datastore.preferences)
     implementation(libs.riso.compose)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.foundation)
@@ -67,9 +71,18 @@ dependencies {
     implementation(libs.androidx.ui)
     implementation(platform(libs.androidx.compose.bom))
 
-    testImplementation(libs.androidx.ui.graphics)
+    screenshotTestImplementation(libs.screenshot.validation)
+    screenshotTestImplementation(libs.androidx.ui.tooling)
+    screenshotTestImplementation(libs.androidx.ui.preview)
+
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.ui.test.junit4)
+    debugImplementation(libs.androidx.ui.test.manifest)
+    testImplementation(libs.androidx.junit)
+    testImplementation(libs.robolectric)
     testImplementation(libs.junit)
 
+    androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.ui.test.junit4)
     androidTestImplementation(platform(libs.androidx.compose.bom))

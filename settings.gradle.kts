@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Riso App Template"
+rootProject.name = "eink-app-template"
 include(":app")

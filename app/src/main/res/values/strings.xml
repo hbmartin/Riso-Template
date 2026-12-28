@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name" translatable="false" formatted="false">Riso Template</string>
+    <string name="welcome">Your app is ready.</string>
+    <string name="settings">Settings</string>
+    <string name="theme">Theme</string>
+    <string name="system">System</string>
+    <string name="paper">Paper</string>
+    <string name="ink">Ink</string>
+    <string name="hardware_paging">Hardware paging</string>
+    <string name="paging_hint">Use the volume or page keys to turn pages. At the start or end, volume keys that cannot turn a page adjust the volume.</string>
+    <string name="back">Back</string>
+    <string name="read_error">Could not load settings. Using defaults.</string>
+    <string name="write_error">Could not save settings. Your previous settings are still in use.</string>
+    <string name="retry">Retry</string>
+</resources>
