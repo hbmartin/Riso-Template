@@ -92,8 +92,10 @@ def validate(name, package):
     check(len(parts) >= 2 and package != BASE and not package.startswith(BASE + '.')
           and not package.startswith('com.example.') and package not in {'com.example', 'your.package'},
           'Choose a unique dotted package instead of a placeholder.')
-    for part in parts:
-        check(re.fullmatch('[a-z][a-z0-9_]*', part) and part not in KEYWORDS,
+    # Match Detekt's PackageNaming and ktlint's PackageName before moving sources.
+    for index, part in enumerate(parts):
+        pattern = '[a-z]+' if index == 0 else '[a-z][a-z0-9]*'
+        check(re.fullmatch(pattern, part) and part not in KEYWORDS,
               f'Invalid package segment or reserved word: {part!r}')
 
 
@@ -198,28 +200,41 @@ def replace(path, staged):
         os.replace(staged, path)
 
 
+def retire_journal():
+    # Commit the outcome with one same-filesystem rename. Interrupted deletion
+    # can leave ignored scratch files, never a half-deleted recovery journal.
+    with tempfile.TemporaryDirectory(dir=Path.cwd(), prefix='.riso-stage-') as scratch:
+        JOURNAL.rename(Path(scratch) / 'retired')
+
+
 def rollback():
     journal = json.loads(safe(JOURNAL / 'plan.json').read_bytes())
-    # An interruption before snapshot validation leaves the project unchanged.
-    if not safe(JOURNAL / 'active').is_file():
-        shutil.rmtree(JOURNAL)
-        return
+    active = safe(JOURNAL / 'active').is_file()
+    directories = [safe(Path(name)) for name in journal['directories']]
+    restore = []
+    # Check the entire plan before changing even the launcher or identity.
     for entry in reversed(journal['files']):
         path = safe(Path(entry['path']))
         current = digest(contents(path))
         if current == entry['before']:
-            continue
+            continue  # Never applied or already restored by an interrupted rollback.
+        check(active, f'Missing active marker with changes in {path}. Preserving recovery files.')
         check(current == entry['after'], f'New edits in {path}. Resolve them before retrying --rollback.')
-        backup = safe(JOURNAL / 'before' / path)
+        backup = None
         if entry['before'] is not None:
-            check(digest(backup.read_bytes()) == entry['before'], f'Invalid backup for {path}')
-            replace(path, backup)
-        else:
-            replace(path, None)
-    for directory in sorted(map(Path, journal['directories']), key=lambda p: -len(p.parts)):
+            backup = safe(JOURNAL / 'before' / path)
+            check(digest(contents(backup)) == entry['before'], f'Invalid or missing backup for {path}')
+        restore.append((path, backup, entry))
+
+    for path, backup, entry in restore:
+        check(digest(contents(path)) == entry['after'], f'Changed during rollback: {path}')
+        if backup is not None:
+            check(digest(contents(backup)) == entry['before'], f'Changed backup for {path}')
+        replace(path, backup)
+    for directory in sorted(directories if active else [], key=lambda p: -len(p.parts)):
         if safe(directory).is_dir() and not any(directory.iterdir()):
             directory.rmdir()
-    shutil.rmtree(JOURNAL)
+    retire_journal()
     print('Rolled back initialization.')
 
 
@@ -248,7 +263,7 @@ def apply(changes):
             check(contents(path) == before, f'Changed during staging: {path}')
         (JOURNAL / 'active').touch(exist_ok=False)
     except (Exception, KeyboardInterrupt):
-        shutil.rmtree(JOURNAL)
+        retire_journal()
         raise
     try:
         for path, (before, after, _) in changes.items():
@@ -257,7 +272,7 @@ def apply(changes):
     except (Exception, KeyboardInterrupt):
         rollback()
         raise
-    shutil.rmtree(JOURNAL)
+    retire_journal()
     for path, (_, after, _) in changes.items():
         if after is None and path.suffix == '.kt':
             for parent in path.parents:

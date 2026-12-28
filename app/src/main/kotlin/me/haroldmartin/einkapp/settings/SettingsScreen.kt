@@ -19,12 +19,14 @@ internal fun SettingsScreen(
     onBack: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.medium)) {
-        val isEnabled = state.status == Status.Ready || state.status == Status.WriteError
+        // The model serializes writes. Disabling a focused row even briefly drops keyboard focus.
+        val hasReadError = state.status == Status.ReadError || state.status == Status.RetryingRead
+        val isEnabled = state.status != Status.Loading && !hasReadError
         val settings = state.settings
         RisoButton(onClick = onBack) { Text(stringResource(R.string.back)) }
         Text(stringResource(R.string.settings), style = RisoTheme.typography.title)
-        if (state.status == Status.ReadError || state.status == Status.WriteError) {
-            val error = if (state.status == Status.ReadError) R.string.read_error else R.string.write_error
+        if (hasReadError || state.status == Status.WriteError) {
+            val error = if (hasReadError) R.string.read_error else R.string.write_error
             Text(stringResource(error))
             RisoButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
         }

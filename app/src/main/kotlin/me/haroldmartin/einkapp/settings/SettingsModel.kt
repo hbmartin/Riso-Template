@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-internal enum class Status { Loading, Ready, Saving, ReadError, WriteError }
+internal enum class Status { Loading, Ready, Saving, ReadError, RetryingRead, WriteError }
 
 internal data class SettingsState(
     val settings: Settings = Settings(),
@@ -20,11 +20,11 @@ internal class SettingsModel(private val store: SettingsStore) : ViewModel() {
     private val pending = MutableStateFlow<Settings?>(null)
 
     init {
-        load()
+        load(Status.Loading)
     }
 
-    private fun load() {
-        current.value = SettingsState()
+    private fun load(status: Status) {
+        current.value = current.value.copy(status = status)
         viewModelScope.launch {
             current.value = try {
                 SettingsState(store.read(), Status.Ready)
@@ -52,9 +52,9 @@ internal class SettingsModel(private val store: SettingsStore) : ViewModel() {
 
     fun retry() {
         when (current.value.status) {
-            Status.ReadError -> load()
+            Status.ReadError -> load(Status.RetryingRead)
             Status.WriteError -> pending.value?.let(::update)
-            Status.Ready, Status.Saving, Status.Loading -> Unit
+            Status.Ready, Status.Saving, Status.Loading, Status.RetryingRead -> Unit
         }
     }
 }

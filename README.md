@@ -7,9 +7,11 @@ Create a standalone offline Android app with [Riso Compose](https://github.com/h
 ./scripts/init-project.sh --name "Field Notes" --package me.example.fieldnotes
 ```
 
-Choose a unique lowercase package based on a domain you control. Use two or more segments, each starting with a letter. Only the empty starter ships. Older commands can include `--sample empty`.
+Choose a unique package based on a domain you control. Use at least two segments. The first accepts lowercase ASCII letters only. Each later segment starts with a lowercase letter and may also contain digits. Only the empty starter ships. Older commands can include `--sample empty`.
 
-The preview reports paths and app IDs without writing. The initializer preserves compatible edits and refuses conflicts. After interruption, run `./scripts/init-project.sh --rollback` before trying again. A repeated request with the same identity does nothing. Setup leaves Git history, remotes, signing and publication under your control.
+The preview reports paths and app IDs without writing. The initializer preserves compatible edits and refuses conflicts. A repeated request with the same identity does nothing. Setup leaves Git history, remotes, signing and publication under your control.
+
+If initialization stops with a `.riso-init` directory, run `./scripts/init-project.sh --rollback` before trying again. Rollback checks all changed files and required backups first. If it reports a conflict, preserve your edits and the recovery directory before resolving it. Once the initializer renames the journal into an ignored `.riso-stage-*` directory, the operation is complete.
 
 **Template maintainers** should review changes to files managed by initialization, run `python3 -B scripts/record-template.py` and inspect the inventory diff. Run `scripts/test-template.sh --build` to build and test both generated projects in temporary directories. Never initialize the source checkout itself.
 <!-- end template -->
