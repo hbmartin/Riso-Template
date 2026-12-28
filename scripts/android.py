@@ -133,16 +133,54 @@ def inspect_release(apk, graph):
     print(f'Checked {apk.name}: {app} {version} ({code}), launcher, backup, exports, permissions, R8, runtime graph.')
 
 
+def nested_inputs(directory):
+    # Git reports a nested repository as a single directory, even if it contains
+    # only notes. Inspect its files without running Git there or following links.
+    for entry in (ROOT / directory).iterdir():
+        if entry.name in {'.git', '.DS_Store'}:
+            continue
+        path = directory / entry.name
+        if not entry.is_symlink() and entry.is_dir():
+            yield from nested_inputs(path)
+        elif 'src' in path.parts or entry.name.endswith(('.gradle', '.gradle.kts')):
+            yield path
+
+
+def generated_output(path, build_dirs):
+    for parent in path.parents:
+        if parent in build_dirs:
+            parts = path.relative_to(parent).parts
+            # Keep checking direct build/src and build/build.gradle* inputs:
+            # the directory itself could be a module named "build".
+            return parts[0] == 'kotlin-dsl' or (parts[0] != 'src' and 'src' in parts[1:-1])
+    return False
+
+
+def ignored_project_input():
+    ignored = run('git', 'ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--',
+                  ':(glob)**/src/**', ':(glob)**/*.gradle', ':(glob)**/*.gradle.kts',
+                  ':(exclude,glob)**/.DS_Store', ':(exclude,glob).riso-stage-*/**')
+    if not ignored:
+        return None
+    scripts = run('git', 'ls-files', '-z', '--cached', '--', ':(glob)**/build.gradle', ':(glob)**/build.gradle.kts')
+    build_dirs = {Path(name).parent / 'build' for name in scripts.split('\0') if name}
+    for name in ignored.split('\0'):
+        if not name:
+            continue
+        path = Path(name)
+        candidates = nested_inputs(path) if name.endswith('/') else (path,)
+        for candidate in candidates:
+            if not generated_output(candidate, build_dirs):
+                return candidate
+    return None
+
+
 def clean_commit():
     if not (ROOT / '.git').exists() or run('git', 'status', '--porcelain', '--untracked-files=normal').strip():
         return None
-    # Status hides whole ignored directories. A module named build or output
-    # can still contribute sources, resources and build scripts to the APK.
-    ignored = run('git', 'ls-files', '--others', '--ignored', '--exclude-standard', '--',
-                  ':(glob)**/src/**', ':(glob)**/*.gradle', ':(glob)**/*.gradle.kts',
-                  ':(exclude,glob)**/.DS_Store')
+    ignored = ignored_project_input()
     if ignored:
-        print(f'Ignored project input prevents signing: {ignored.splitlines()[0]}', file=sys.stderr)
+        print(f'Ignored project input prevents signing: {ignored}', file=sys.stderr)
         return None
     return run('git', 'rev-parse', 'HEAD').strip()
 

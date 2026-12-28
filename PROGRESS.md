@@ -16,7 +16,7 @@ Every generated project retains its Android checks, screenshot references, devic
 
 ## Local evidence
 
-- Full verification passed for the template, Field Notes and `L'été & Ink`. The source suite now includes 39 Python tests, 15 host Compose tests, three preview comparisons, Lint, Detekt and release inspection. Field Notes also rebuilt and passed host tests after replacing Home's welcome content. ShellCheck and actionlint passed.
+- Full verification passed for the template, Field Notes and `L'été & Ink`. The source suite now includes 42 Python tests, 15 host Compose tests, three preview comparisons, Lint, Detekt and release inspection. Field Notes also rebuilt and passed host tests after replacing Home's welcome content. ShellCheck and actionlint passed.
 - Regression tests cover interruptions before and after initialization, Git hook isolation, source packages and module build outputs, hidden untracked release inputs, backup domains, dependency lint policy, keyboard focus and queued edits during slow saves, ADB startup and sandbox recovery on filesystems without hard links. Generation exercises both a checkout SDK setting and a symlinked SDK.
 - The toolchain and dependencies resolved with an isolated Gradle cache. The first dependency report took 2 min 38 s. This excludes SDK installation and is not a full cold-start benchmark.
 - On a prepared machine, cloning a local source snapshot, initializing Field Notes, running quick checks and launching on an already booted API 37 emulator took 8 seconds. The APK label for `L'été & Ink` retained both accents, the apostrophe and the ampersand.

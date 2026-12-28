@@ -25,14 +25,19 @@ def result():
 
 
 @contextmanager
-def tagged_checkout():
+def tagged_checkout(*tracked_scripts):
     with isolated_git(), tempfile.TemporaryDirectory() as folder, patch.object(android, 'ROOT', Path(folder)):
         root = android.ROOT
         # Reproduce the hidden-module case even if the app has added module exceptions.
-        (root / '.gitignore').write_text('**/build/\n**/output/\n/local.properties\n.DS_Store\n')
+        (root / '.gitignore').write_text('**/build/\n**/output/\n/local.properties\n.DS_Store\n'
+                                        '/.riso-stage-*/\n/.riso-init/\nreviews_triage/\n')
+        for name in tracked_scripts:
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
         git = ['git', '-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Test', '-c', 'user.email=test@example.org']
         subprocess.run([*git, 'init', '-q'], cwd=root, check=True)
-        subprocess.run([*git, 'add', '.gitignore'], cwd=root, check=True)
+        subprocess.run([*git, 'add', '.gitignore', *tracked_scripts], cwd=root, check=True)
         subprocess.run([*git, 'commit', '-q', '--no-gpg-sign', '-m', 'fixture'], cwd=root, check=True)
         subprocess.run([*git, 'tag', '--no-sign', 'v1.0'], cwd=root, check=True)
         yield root
@@ -90,7 +95,7 @@ class ToolsTest(unittest.TestCase):
             self.assertFalse(stamp.exists())
 
     def test_ignored_gradle_inputs_block_signing_but_build_artifacts_do_not(self):
-        with tagged_checkout() as root:
+        with tagged_checkout('features/build.gradle.kts') as root:
             for name in ('app/build/outputs/apk/release/app.apk', 'features/reader/build/generated/Generated.kt',
                          'build/reports/checked-apk.txt', 'local.properties', 'app/src/main/.DS_Store'):
                 path = root / name
@@ -113,6 +118,62 @@ class ToolsTest(unittest.TestCase):
                     finally:
                         path.unlink()
             self.assertEqual(android.clean_commit(), commit)
+
+    def test_generated_plugin_and_source_outputs_leave_tag_clean(self):
+        with tagged_checkout('buildSrc/build.gradle.kts', 'build-logic/build.gradle', 'app/build.gradle.kts') as root:
+            commit = sign.validate_tag('v1.0', '1.0')
+            for name in ('buildSrc/build/kotlin-dsl/plugins-blocks/extracted/app-convention.gradle.kts',
+                         'build-logic/build/kotlin-dsl/plugins-blocks/extracted/library.gradle.kts',
+                         'app/build/generated/api/src/main/kotlin/Client.kt'):
+                output = root / name
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.touch()
+            self.assertEqual(sign.validate_tag('v1.0', '1.0'), commit)
+
+            # An identically shaped source path without a tracked project is still suspect.
+            hidden = root / 'features/build/generated/api/src/main/kotlin/Client.kt'
+            hidden.parent.mkdir(parents=True)
+            hidden.touch()
+            with redirect_stderr(io.StringIO()) as log:
+                self.assertIsNone(android.clean_commit())
+            self.assertIn(str(hidden.relative_to(root)), log.getvalue())
+
+    def test_nested_repositories_are_checked_for_actual_build_inputs(self):
+        with tagged_checkout() as root:
+            commit = sign.validate_tag('v1.0', '1.0')
+            clone = root / 'reviews_triage/café notes'
+            android.run('git', 'init', '-q', clone)
+            (clone / 'notes.txt').touch()
+            (root / '.git/info/exclude').write_text('/.claude/worktrees/\n')
+            linked = root / '.claude/worktrees/notes'
+            android.run('git', 'worktree', 'add', '-q', '--detach', linked, 'HEAD')
+            self.assertEqual(sign.validate_tag('v1.0', '1.0'), commit)
+
+            for hidden in (clone / 'module/build.gradle.kts', linked / 'src/main/kotlin/Hidden.kt'):
+                with self.subTest(hidden=hidden):
+                    hidden.parent.mkdir(parents=True)
+                    hidden.touch()
+                    with redirect_stderr(io.StringIO()) as log:
+                        with self.assertRaisesRegex(ValueError, 'clean tagged checkout'):
+                            sign.validate_tag('v1.0', '1.0')
+                    self.assertIn(str(hidden.relative_to(root)), log.getvalue())
+                    hidden.unlink()
+            self.assertEqual(android.clean_commit(), commit)
+
+    def test_retired_initializer_copies_are_not_release_inputs(self):
+        with tagged_checkout() as root:
+            commit = sign.validate_tag('v1.0', '1.0')
+            retired = root / '.riso-stage-fixture/retired'
+            for name in ('before/app/src/main/kotlin/Home.kt', 'after/app/build.gradle.kts'):
+                path = retired / name
+                path.parent.mkdir(parents=True)
+                path.touch()
+            self.assertEqual(sign.validate_tag('v1.0', '1.0'), commit)
+            self.assertTrue((retired / 'before/app/src/main/kotlin/Home.kt').exists())
+            retired.rename(root / '.riso-init')
+            with redirect_stderr(io.StringIO()) as log:
+                self.assertIsNone(android.clean_commit())
+            self.assertIn('.riso-init/', log.getvalue())
 
     def test_gradle_coordinates_with_inline_comments(self):
         config = '''namespace = "org.notes" // Keep this comment

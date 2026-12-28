@@ -94,6 +94,9 @@ class InitializerTest(unittest.TestCase):
                  'test_init.InitializerTest.test_build_and_output_packages_are_tracked',
                  'test_init.InitializerTest.test_explicit_module_exception_keeps_its_build_outputs_ignored',
                  'test_tools.ToolsTest.test_ignored_gradle_inputs_block_signing_but_build_artifacts_do_not',
+                 'test_tools.ToolsTest.test_generated_plugin_and_source_outputs_leave_tag_clean',
+                 'test_tools.ToolsTest.test_nested_repositories_are_checked_for_actual_build_inputs',
+                 'test_tools.ToolsTest.test_retired_initializer_copies_are_not_release_inputs',
                  'test_tools.ToolsTest.test_hidden_untracked_source_blocks_release_record_and_signing'],
                 cwd='scripts/tests', env=env, text=True, capture_output=True, timeout=60,
             )
