@@ -10,7 +10,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from android import REPORTS, apk_in, check_tools, coordinates, gradle, inspect, require, run, tool
+from android import CommandFailed, REPORTS, apk_in, check_tools, coordinates, gradle, inspect, require, run, tool
 
 RUNNER = 'androidx.test.runner.AndroidJUnitRunner'
 CASES = ('seedPreferences', 'verifyAfterRestart')
@@ -86,7 +86,9 @@ class Device:
 
     def install(self, apk, replace=False):
         result = self.adb('install', '-r' if replace else '-R', '-t', apk)
-        require('Success' in result.splitlines(), f'Installation failed: {result}')
+        if 'Success' not in result.splitlines():
+            print(f'Installation failed: {result}', file=sys.stderr)
+            raise CommandFailed(1, result)
 
     def prepare_packages(self, installed, enable):
         for name in installed:
@@ -118,7 +120,13 @@ class Device:
             for name, artifact in ((package, apk), (test_id, tests)):
                 pending = name
                 record_install(recovery, self.serial, installed, pending)
-                self.install(artifact)
+                try:
+                    self.install(artifact)
+                except CommandFailed as error:
+                    # Only an explicit package-manager rejection rules out a completed install.
+                    if re.search(r'Failure \[INSTALL_(?:PARSE_)?FAILED_[A-Z0-9_]+(?:\]|:)', error.output):
+                        pending = None
+                    raise
                 installed.append(name)
                 pending = None
                 record_install(recovery, self.serial, installed)

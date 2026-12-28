@@ -1,5 +1,6 @@
 import io
 import json
+import subprocess
 from contextlib import redirect_stderr
 from pathlib import Path
 import sys
@@ -22,8 +23,10 @@ def result():
 class ToolsTest(unittest.TestCase):
     def test_gradle_coordinates_with_inline_comments(self):
         config = '''namespace = "org.notes" // Keep this comment
-applicationId = "org.notes"// App identity
-versionCode = 42 // New release
+applicationId =
+    "org.notes"// App identity
+versionCode =
+    42 // New release
 versionName = "1.1" // Release tag
 '''
         with patch.object(Path, 'read_text', return_value=config):
@@ -44,7 +47,22 @@ versionName = "1.1" // Release tag
             self.assertEqual(path.read_bytes(), previous)
             self.assertEqual(list(path.parent.iterdir()), [path])
 
-    def test_interrupted_install_preserves_pending_and_only_cleans_confirmed_packages(self):
+    def test_interrupted_install_keeps_pending(self):
+        self.check_failed_install(KeyboardInterrupt(), pending=True)
+
+    def test_lost_device_keeps_pending(self):
+        self.check_failed_install(android.CommandFailed(1, 'adb: device offline'), pending=True)
+
+    def test_rejected_install_permits_retry(self):
+        output = 'adb: failed to install app.apk: Failure [INSTALL_FAILED_USER_RESTRICTED: denied]'
+        error = subprocess.CalledProcessError(7, ['adb', 'install'], output=output)
+        with patch.object(subprocess, 'run', side_effect=error), redirect_stderr(io.StringIO()):
+            with self.assertRaises(android.CommandFailed) as caught:
+                android.run('adb', 'install')
+        self.assertEqual(caught.exception.code, 7)
+        self.check_failed_install(caught.exception, pending=False)
+
+    def check_failed_install(self, error, pending):
         packages = ['a.b.sandbox', 'a.b.sandbox.test']
         for index, package in enumerate(packages):
             with self.subTest(package=package), tempfile.TemporaryDirectory() as folder:
@@ -56,7 +74,7 @@ versionName = "1.1" // Release tag
                     self.assertEqual(json.loads(recovery.read_text()),
                                      {'serial': 'demo', 'installed': calls, 'pending': pending})
                     if pending == package:
-                        raise KeyboardInterrupt('lost the adb response')
+                        raise error
                     calls.append(pending)
 
                 with (
@@ -70,14 +88,17 @@ versionName = "1.1" // Release tag
                     patch.object(device.Device, 'install', side_effect=install),
                     patch.object(device.Device, 'adb', return_value='Success') as adb,
                 ):
-                    with self.assertRaises(KeyboardInterrupt):
+                    with self.assertRaises(type(error)):
                         device.Device('demo').test({})
                     if index == 0:
                         adb.assert_not_called()
                     else:
                         adb.assert_called_once_with('uninstall', packages[0])
-                self.assertEqual(json.loads(recovery.read_text()),
-                                 {'serial': 'demo', 'installed': [], 'pending': package})
+                if pending:
+                    self.assertEqual(json.loads(recovery.read_text()),
+                                     {'serial': 'demo', 'installed': [], 'pending': package})
+                else:
+                    self.assertFalse(recovery.exists())
 
     def test_signer_must_match(self):
         fingerprint = 'af' * 32
