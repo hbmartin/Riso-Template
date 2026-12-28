@@ -134,9 +134,17 @@ def inspect_release(apk, graph):
 
 
 def clean_commit():
-    if (ROOT / '.git').exists() and not run('git', 'status', '--porcelain', '--untracked-files=normal').strip():
-        return run('git', 'rev-parse', 'HEAD').strip()
-    return None
+    if not (ROOT / '.git').exists() or run('git', 'status', '--porcelain', '--untracked-files=normal').strip():
+        return None
+    # Status hides whole ignored directories. A module named build or output
+    # can still contribute sources, resources and build scripts to the APK.
+    ignored = run('git', 'ls-files', '--others', '--ignored', '--exclude-standard', '--',
+                  ':(glob)**/src/**', ':(glob)**/*.gradle', ':(glob)**/*.gradle.kts',
+                  ':(exclude,glob)**/.DS_Store')
+    if ignored:
+        print(f'Ignored project input prevents signing: {ignored.splitlines()[0]}', file=sys.stderr)
+        return None
+    return run('git', 'rev-parse', 'HEAD').strip()
 
 
 def release():

@@ -5,7 +5,7 @@
   "files": {
     ".github/workflows/template.yml": "80ba51ac32f7c525e4052d635fb047fa7d7e8ca89d060e92c9f7317144837a79",
     "PLAN-EINK-APP-TEMPLATE.md": "9649508ebb418704f0221714c85b3270d2531cf75b49d75b783a12035cca1283",
-    "PROGRESS.md": "2db513e6ec1277a930caae74ab82df45c1883c9a01189aaaf2f85d68421b2e4c",
+    "PROGRESS.md": "e5dadcb8f1f96f6d6019a941d389d5025c7169fbfa7aa9c93421b1b618aa461c",
     "README.md": "603f5f6073b909749def9ca87b60058ef55130cc31fc440952b8114cbcd0095b",
     "app/build.gradle.kts": "435f1ae470bdc62f3012699f390b5af3fb3b1ee01f97c154cdedce51b96bbe9a",
     "app/src/androidTest/kotlin/me/haroldmartin/einkapp/RestartTest.kt": "8a40083f8e4c7527126341da687e48faa63f41e13d9304f6fada70eff663c096",
@@ -13,17 +13,17 @@
     "app/src/main/kotlin/me/haroldmartin/einkapp/App.kt": "a6d0f401a7f8c3b4a163254916d1e6b335e78fadcf2279668366e41628955bf5",
     "app/src/main/kotlin/me/haroldmartin/einkapp/Home.kt": "9faa56c2094631c134ab13c255b9e0f40e3edbec6dd12c9a76722253750b6cb0",
     "app/src/main/kotlin/me/haroldmartin/einkapp/MainActivity.kt": "5744f2f8e1c4e0726ec752312f38b3846ceaba6943f6a56b20cb3713c0628bb5",
-    "app/src/main/kotlin/me/haroldmartin/einkapp/settings/SettingsModel.kt": "2d78ed12feb53042c655192e092fa37087d43348e8469b8f30f5cb1a18cfccce",
-    "app/src/main/kotlin/me/haroldmartin/einkapp/settings/SettingsScreen.kt": "7d148ff5655d616b6fefe31316de56a5f85342073a12b8297de2c0f1aad96fce",
+    "app/src/main/kotlin/me/haroldmartin/einkapp/settings/SettingsModel.kt": "95658dd8c35f682016ee0fa3e5ad1b501efcb7168ee521e139bbc451eaac5c0d",
+    "app/src/main/kotlin/me/haroldmartin/einkapp/settings/SettingsScreen.kt": "6ecd347b72bba0b46000d13f279cdcab6f7d401882a2d13e5ccf9e4fb3b10c3f",
     "app/src/main/kotlin/me/haroldmartin/einkapp/settings/SettingsStore.kt": "a8d0143902d567aa64c73069527e00540f995173c9958d082603cde730200351",
     "app/src/main/res/values/strings.xml": "049e415eb13e0b7578fd8a48f9394c804adf9083226063d292eafe7378311e32",
     "app/src/release/kotlin/me/haroldmartin/einkapp/diagnostics/Diagnostics.kt": "3fc0e916714895b512864d324fc4b29bcc7a3a7ac7301440d75ad40fdeb40253",
     "app/src/screenshotTest/kotlin/preview/Screens.kt": "5075a502cea3f04fe8806b0d2ab3aba549f77f58efea6688549861c4bb0713ee",
-    "app/src/test/kotlin/me/haroldmartin/einkapp/AppTest.kt": "95d8816ddb4dabe5c091d47c61930a9cf50cd0bf10d7a02ca25088d8127fc60a",
+    "app/src/test/kotlin/me/haroldmartin/einkapp/AppTest.kt": "6c238c1372876d2ceb1fef458c1aa706930fcf6de29d21d7e14c878f09f00dba",
     "scripts/init_project.py": "577bf2b68b162e15ad5159d1829d603c17f2ac1efa5ee46e19416ad6b248509c",
     "scripts/record-template.py": "0369af6df58dcd91226a34a135a9aae35a429038ff6491dcae4ea88862d9c2b5",
     "scripts/test-template.sh": "62579c8525816d36975aec0faabd710a16c88686251ec5127421d9b9ef2b71ab",
-    "scripts/tests/test_init.py": "55a69b937af198d87e671d0265f3a09eb8a9c42d6884004b8c7060a3fb71afc7",
+    "scripts/tests/test_init.py": "8d1995d165734908136367dc87d0057fd9a636eeab1bab877a1f90645e07b682",
     "settings.gradle.kts": "841c108e1768ec755eb720f7dd74d020fcb840a9386f465451a312ae8c83cb1f"
   }
 }

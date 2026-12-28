@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-internal enum class Status { Loading, Ready, Saving, ReadError, RetryingRead, WriteError }
+internal enum class Status { Loading, Ready, Saving, ReadError, RetryingRead, WriteError, RetryingWrite }
 
 internal typealias SettingsEdit = (Settings) -> Settings
 
@@ -41,21 +41,22 @@ internal class SettingsModel(private val store: SettingsStore) : ViewModel() {
         when (state.status) {
             Status.Ready -> save(edit(state.settings))
             Status.WriteError -> save(edit(requested.value))
-            Status.Saving -> requested.value = edit(requested.value)
+            Status.Saving, Status.RetryingWrite -> requested.value = edit(requested.value)
             Status.Loading, Status.ReadError, Status.RetryingRead -> Unit
         }
     }
 
     private fun save(next: Settings) {
         requested.value = next
-        current.value = current.value.copy(status = Status.Saving)
+        val status = if (current.value.status == Status.WriteError) Status.RetryingWrite else Status.Saving
+        current.value = current.value.copy(status = status)
         viewModelScope.launch {
             try {
                 // One writer drains the latest combination of edits after each suspended save.
                 while (requested.value != current.value.settings) {
                     val target = requested.value
                     store.save(target)
-                    current.value = SettingsState(target, Status.Saving)
+                    current.value = SettingsState(target, status)
                 }
                 current.value = current.value.copy(status = Status.Ready)
             } catch (_: IOException) {
@@ -68,7 +69,7 @@ internal class SettingsModel(private val store: SettingsStore) : ViewModel() {
         when (current.value.status) {
             Status.ReadError -> load(Status.RetryingRead)
             Status.WriteError -> save(requested.value)
-            Status.Ready, Status.Saving, Status.Loading, Status.RetryingRead -> Unit
+            Status.Ready, Status.Saving, Status.Loading, Status.RetryingRead, Status.RetryingWrite -> Unit
         }
     }
 }

@@ -119,16 +119,53 @@ class AppTest {
     }
 
     @Test
-    fun twoPagingTogglesDuringSaveCancelEachOther() {
+    fun repeatedOffRequestsDuringSlowSaveStayOff() {
         val gate = CompletableDeferred<Unit>()
         store.writeGate = gate
         openSettings()
-        ui.onNodeWithText("Ink").performClick()
-        ui.onNodeWithText("Hardware paging").performClick().performClick()
+        val paging = ui.onNodeWithText("Hardware paging")
+        paging.assertIsOn().performClick().assertIsOn().performClick()
         gate.complete(Unit)
+        paging.assertIsOff()
+        assertEquals(listOf(Settings(isHardwarePagingEnabled = false)), store.writes)
+        paging.performClick().assertIsOn()
+    }
+
+    @Test
+    fun repeatedOffRequestDuringWriteRetryStaysOff() {
+        store.failWrite = 1
+        openSettings()
+        val paging = ui.onNodeWithText("Hardware paging")
+        paging.performClick()
+        val gate = CompletableDeferred<Unit>()
+        store.writeGate = gate
+        ui.onNodeWithText("Retry").performClick()
+        paging.performScrollTo().assertIsOn().performClick()
+        gate.complete(Unit)
+        paging.assertIsOff()
+        assertEquals(false, store.saved.isHardwarePagingEnabled)
+        assertEquals(2, store.writes.size)
+    }
+
+    @Test
+    fun writeRetryKeepsItsTargetUntilTheSaveFinishes() {
+        store.failWrite = 1
+        openSettings()
+        ui.onNodeWithText("Ink").performClick()
+        val gate = CompletableDeferred<Unit>()
+        store.writeGate = gate
+        val retry = ui.onNodeWithText("Retry").performScrollTo()
+        val bounds = retry.fetchSemanticsNode().boundsInRoot
+        retry.performClick()
+        assertEquals(bounds, retry.fetchSemanticsNode().boundsInRoot)
+        retry.performClick()
+        ui.waitForIdle()
+        assertEquals(2, store.writes.size)
+        gate.complete(Unit)
+        retry.assertDoesNotExist()
         ui.onNodeWithText("Ink").assertIsSelected()
-        ui.onNodeWithText("Hardware paging").assertIsOn()
-        assertEquals(listOf(Settings(ThemeChoice.Ink, true)), store.writes)
+        assertEquals(ThemeChoice.Ink, store.saved.theme)
+        assertEquals(2, store.writes.size)
     }
 
     @Test

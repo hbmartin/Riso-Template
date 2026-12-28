@@ -2,7 +2,7 @@ import errno
 import io
 import json
 import subprocess
-from contextlib import redirect_stderr
+from contextlib import contextmanager, redirect_stderr
 from pathlib import Path
 import sys
 import tempfile
@@ -22,6 +22,20 @@ def result():
     block = ('INSTRUMENTATION_STATUS: class=com.test.Case\n'
              'INSTRUMENTATION_STATUS: test=example\nINSTRUMENTATION_STATUS_CODE: ')
     return block + '1\n' + block + '0\nOK (1 test)\nINSTRUMENTATION_CODE: -1'
+
+
+@contextmanager
+def tagged_checkout():
+    with isolated_git(), tempfile.TemporaryDirectory() as folder, patch.object(android, 'ROOT', Path(folder)):
+        root = android.ROOT
+        # Reproduce the hidden-module case even if the app has added module exceptions.
+        (root / '.gitignore').write_text('**/build/\n**/output/\n/local.properties\n.DS_Store\n')
+        git = ['git', '-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Test', '-c', 'user.email=test@example.org']
+        subprocess.run([*git, 'init', '-q'], cwd=root, check=True)
+        subprocess.run([*git, 'add', '.gitignore'], cwd=root, check=True)
+        subprocess.run([*git, 'commit', '-q', '--no-gpg-sign', '-m', 'fixture'], cwd=root, check=True)
+        subprocess.run([*git, 'tag', '--no-sign', 'v1.0'], cwd=root, check=True)
+        yield root
 
 
 class ToolsTest(unittest.TestCase):
@@ -46,17 +60,9 @@ class ToolsTest(unittest.TestCase):
                 excluded = rules.findall(f"{section}/exclude[@path='.']")
                 self.assertEqual({item.get('domain') for item in excluded}, domains)
 
-    @isolated_git()
     def test_hidden_untracked_source_blocks_release_record_and_signing(self):
-        with tempfile.TemporaryDirectory() as folder, patch.object(android, 'ROOT', Path(folder)):
-            root = android.ROOT
-            git = ['git', '-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Test',
-                   '-c', 'user.email=test@example.org']
-            subprocess.run([*git, 'init', '-q'], cwd=root, check=True)
-            subprocess.run([*git, 'config', 'status.showUntrackedFiles', 'no'], cwd=root, check=True)
-            subprocess.run([*git, 'commit', '-q', '--allow-empty', '--no-gpg-sign', '-m', 'fixture'],
-                           cwd=root, check=True)
-            subprocess.run([*git, 'tag', '--no-sign', 'v1.0'], cwd=root, check=True)
+        with tagged_checkout() as root:
+            android.run('git', 'config', 'status.showUntrackedFiles', 'no')
             self.assertEqual(sign.validate_tag('v1.0', '1.0'), android.clean_commit())
             source = root / 'app/src/main/kotlin/Extra.kt'
             source.parent.mkdir(parents=True)
@@ -82,6 +88,31 @@ class ToolsTest(unittest.TestCase):
                 android.release()
             source.unlink()
             self.assertFalse(stamp.exists())
+
+    def test_ignored_gradle_inputs_block_signing_but_build_artifacts_do_not(self):
+        with tagged_checkout() as root:
+            for name in ('app/build/outputs/apk/release/app.apk', 'features/reader/build/generated/Generated.kt',
+                         'build/reports/checked-apk.txt', 'local.properties', 'app/src/main/.DS_Store'):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            commit = sign.validate_tag('v1.0', '1.0')
+            for name in ('features/output/build.gradle.kts', 'features/build/build.gradle',
+                         'features/output/src/main/kotlin/Notes.kt', 'features/build/src/main/res/values/strings.xml'):
+                with self.subTest(name=name):
+                    path = root / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.touch()
+                    try:
+                        self.assertEqual(android.run('git', 'status', '--porcelain', '--untracked-files=normal'), '')
+                        with redirect_stderr(io.StringIO()) as log:
+                            self.assertIsNone(android.clean_commit())
+                            with self.assertRaisesRegex(ValueError, 'clean tagged checkout'):
+                                sign.validate_tag('v1.0', '1.0')
+                        self.assertIn(name, log.getvalue())
+                    finally:
+                        path.unlink()
+            self.assertEqual(android.clean_commit(), commit)
 
     def test_gradle_coordinates_with_inline_comments(self):
         config = '''namespace = "org.notes" // Keep this comment
