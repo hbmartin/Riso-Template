@@ -8,16 +8,17 @@
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
 .DS_Store
-/build/
-/app/build/
+# Ignore module outputs while allowing these names in source packages.
+**/build/
+!**/src/**/build/
+**/output/
+!**/src/**/output/
 /captures
 .externalNativeBuild
 .cxx
 local.properties
 *.log
 reviews_triage/
-/output/
-/app/output/
 
 # Local Kotlin sessions and signing material
 .kotlin/

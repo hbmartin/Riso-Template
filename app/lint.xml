@@ -1,4 +1,5 @@
 <lint>
     <!-- Dependabot reviews new releases separately from reproducible checks on a pinned build. -->
     <issue id="GradleDependency" severity="ignore" />
+    <issue id="AndroidGradlePluginVersion" severity="ignore" />
 </lint>

@@ -9,6 +9,8 @@ import kotlinx.coroutines.launch
 
 internal enum class Status { Loading, Ready, Saving, ReadError, RetryingRead, WriteError }
 
+internal typealias SettingsEdit = (Settings) -> Settings
+
 internal data class SettingsState(
     val settings: Settings = Settings(),
     val status: Status = Status.Loading,
@@ -17,7 +19,7 @@ internal data class SettingsState(
 internal class SettingsModel(private val store: SettingsStore) : ViewModel() {
     private val current = MutableStateFlow(SettingsState())
     val state = current.asStateFlow()
-    private val pending = MutableStateFlow<Settings?>(null)
+    private val requested = MutableStateFlow(Settings())
 
     init {
         load(Status.Loading)
@@ -34,18 +36,30 @@ internal class SettingsModel(private val store: SettingsStore) : ViewModel() {
         }
     }
 
-    fun update(next: Settings) {
-        val previous = current.value
-        if (previous.status != Status.Ready && previous.status != Status.WriteError) return
-        current.value = previous.copy(status = Status.Saving)
+    fun update(edit: SettingsEdit) {
+        val state = current.value
+        when (state.status) {
+            Status.Ready -> save(edit(state.settings))
+            Status.WriteError -> save(edit(requested.value))
+            Status.Saving -> requested.value = edit(requested.value)
+            Status.Loading, Status.ReadError, Status.RetryingRead -> Unit
+        }
+    }
+
+    private fun save(next: Settings) {
+        requested.value = next
+        current.value = current.value.copy(status = Status.Saving)
         viewModelScope.launch {
             try {
-                store.save(next)
-                pending.value = null
-                current.value = SettingsState(next, Status.Ready)
+                // One writer drains the latest combination of edits after each suspended save.
+                while (requested.value != current.value.settings) {
+                    val target = requested.value
+                    store.save(target)
+                    current.value = SettingsState(target, Status.Saving)
+                }
+                current.value = current.value.copy(status = Status.Ready)
             } catch (_: IOException) {
-                pending.value = next
-                current.value = previous.copy(status = Status.WriteError)
+                current.value = current.value.copy(status = Status.WriteError)
             }
         }
     }
@@ -53,7 +67,7 @@ internal class SettingsModel(private val store: SettingsStore) : ViewModel() {
     fun retry() {
         when (current.value.status) {
             Status.ReadError -> load(Status.RetryingRead)
-            Status.WriteError -> pending.value?.let(::update)
+            Status.WriteError -> save(requested.value)
             Status.Ready, Status.Saving, Status.Loading, Status.RetryingRead -> Unit
         }
     }

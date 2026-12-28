@@ -11,10 +11,16 @@ import me.haroldmartin.riso.RisoRadioGroup
 import me.haroldmartin.riso.RisoSwitchRow
 import me.haroldmartin.riso.RisoTheme
 
+private fun pagingEdit(checked: Boolean, status: Status): SettingsEdit = { latest ->
+    // During a save, toggle the queued value. After an error, honor the visible switch.
+    val isEnabled = if (status == Status.Saving) !latest.isHardwarePagingEnabled else checked
+    latest.copy(isHardwarePagingEnabled = isEnabled)
+}
+
 @Composable
 internal fun SettingsScreen(
     state: SettingsState,
-    onUpdate: (Settings) -> Unit,
+    onUpdate: (SettingsEdit) -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -34,7 +40,7 @@ internal fun SettingsScreen(
         RisoRadioGroup(
             options = ThemeChoice.entries,
             selected = settings.theme,
-            onSelectionChange = { onUpdate(settings.copy(theme = it)) },
+            onSelectionChange = { choice -> onUpdate { it.copy(theme = choice) } },
             enabled = isEnabled,
         ) { choice ->
             val label = when (choice) {
@@ -46,7 +52,7 @@ internal fun SettingsScreen(
         }
         RisoSwitchRow(
             checked = settings.isHardwarePagingEnabled,
-            onCheckedChange = { onUpdate(settings.copy(isHardwarePagingEnabled = it)) },
+            onCheckedChange = { onUpdate(pagingEdit(it, state.status)) },
             enabled = isEnabled,
         ) { Text(stringResource(R.string.hardware_paging)) }
         Text(stringResource(R.string.paging_hint), style = RisoTheme.typography.supporting)

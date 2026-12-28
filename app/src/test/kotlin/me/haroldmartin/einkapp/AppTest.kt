@@ -44,6 +44,9 @@ class AppTest {
         var readGate: CompletableDeferred<Unit>? = null
         var writeGate: CompletableDeferred<Unit>? = null
         var readCount = 0
+        val writes = mutableListOf<Settings>()
+        var failWrite: Int? = null
+
         override suspend fun read(): Settings {
             readCount++
             readGate?.await()
@@ -51,8 +54,9 @@ class AppTest {
         }
 
         override suspend fun save(settings: Settings) {
+            writes.add(settings)
             writeGate?.await()
-            if (fail) throw IOException()
+            if (fail || failWrite == writes.size) throw IOException()
             saved = settings
         }
     }
@@ -96,6 +100,83 @@ class AppTest {
         ui.onNodeWithText("System").assertIsSelected()
         gate.complete(Unit)
         ink.assertIsSelected().assertIsFocused()
+    }
+
+    @Test
+    fun pagingDuringThemeSavePersistsBothEditsInOrder() {
+        val gate = CompletableDeferred<Unit>()
+        store.writeGate = gate
+        openSettings()
+        ui.onNodeWithText("Ink").performClick()
+        ui.onNodeWithText("Hardware paging").performClick()
+        ui.waitForIdle()
+        assertEquals(listOf(Settings(ThemeChoice.Ink, true)), store.writes)
+        gate.complete(Unit)
+        ui.onNodeWithText("Ink").assertIsSelected()
+        ui.onNodeWithText("Hardware paging").assertIsOff()
+        assertEquals(Settings(ThemeChoice.Ink, false), store.saved)
+        assertEquals(2, store.writes.size)
+    }
+
+    @Test
+    fun twoPagingTogglesDuringSaveCancelEachOther() {
+        val gate = CompletableDeferred<Unit>()
+        store.writeGate = gate
+        openSettings()
+        ui.onNodeWithText("Ink").performClick()
+        ui.onNodeWithText("Hardware paging").performClick().performClick()
+        gate.complete(Unit)
+        ui.onNodeWithText("Ink").assertIsSelected()
+        ui.onNodeWithText("Hardware paging").assertIsOn()
+        assertEquals(listOf(Settings(ThemeChoice.Ink, true)), store.writes)
+    }
+
+    @Test
+    fun queuedEditsCoalesceAndRetryFromLastSuccessfulWrite() {
+        val gate = CompletableDeferred<Unit>()
+        store.writeGate = gate
+        store.failWrite = 2
+        openSettings()
+        ui.onNodeWithText("Paper").performClick()
+        ui.onNodeWithText("Hardware paging").performClick()
+        ui.onNodeWithText("Ink").performClick()
+        gate.complete(Unit)
+        ui.onNodeWithText("Paper").assertIsSelected()
+        ui.onNodeWithText("Hardware paging").assertIsOn()
+        assertEquals(Settings(ThemeChoice.Paper, true), store.saved)
+        val desired = Settings(ThemeChoice.Ink, false)
+        assertEquals(listOf(store.saved, desired), store.writes)
+        ui.onNodeWithText("Retry").performClick()
+        ui.onNodeWithText("Ink").assertIsSelected()
+        ui.onNodeWithText("Hardware paging").assertIsOff()
+        assertEquals(desired, store.saved)
+    }
+
+    @Test
+    fun editingAfterFailedSavePreservesOtherQueuedChanges() {
+        val gate = CompletableDeferred<Unit>()
+        store.writeGate = gate
+        store.failWrite = 1
+        openSettings()
+        ui.onNodeWithText("Paper").performClick()
+        ui.onNodeWithText("Hardware paging").performClick()
+        gate.complete(Unit)
+        ui.onNodeWithText("Retry").assertExists()
+        ui.onNodeWithText("Ink").performScrollTo().performClick()
+        ui.onNodeWithText("Ink").assertIsSelected()
+        ui.onNodeWithText("Hardware paging").assertIsOff()
+        assertEquals(Settings(ThemeChoice.Ink, false), store.saved)
+    }
+
+    @Test
+    fun togglingAgainAfterFailureUsesTheVisibleSwitch() {
+        store.failWrite = 1
+        openSettings()
+        val paging = ui.onNodeWithText("Hardware paging")
+        paging.performClick().assertIsOn()
+        ui.onNodeWithText("Retry").assertExists()
+        paging.performScrollTo().performClick().assertIsOff()
+        assertEquals(false, store.saved.isHardwarePagingEnabled)
     }
 
     @Test

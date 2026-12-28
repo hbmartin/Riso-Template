@@ -14,7 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import me.haroldmartin.einkapp.diagnostics.Diagnostics
-import me.haroldmartin.einkapp.settings.Settings
+import me.haroldmartin.einkapp.settings.SettingsEdit
 import me.haroldmartin.einkapp.settings.SettingsScreen
 import me.haroldmartin.einkapp.settings.SettingsState
 import me.haroldmartin.einkapp.settings.Status
@@ -34,7 +34,7 @@ internal fun ThemeChoice.palette() = when (this) {
 }
 
 @Composable
-internal fun App(state: SettingsState, onUpdate: (Settings) -> Unit, onRetry: () -> Unit) {
+internal fun App(state: SettingsState, onUpdate: (SettingsEdit) -> Unit, onRetry: () -> Unit) {
     var isSettingsOpen by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = isSettingsOpen) { isSettingsOpen = false }
     RisoTheme(colors = state.settings.theme.palette()) {
