@@ -39,7 +39,8 @@ internal class SettingsModel(private val store: SettingsStore) : ViewModel() {
     fun update(edit: SettingsEdit) {
         val state = current.value
         when (state.status) {
-            Status.Ready, Status.WriteError -> save(edit(state.settings))
+            Status.Ready -> save(edit(state.settings))
+            Status.WriteError -> save(edit(requested.value))
             Status.Saving -> requested.value = edit(requested.value)
             Status.Loading, Status.ReadError, Status.RetryingRead -> Unit
         }

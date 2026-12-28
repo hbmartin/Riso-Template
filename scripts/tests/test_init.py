@@ -92,11 +92,29 @@ class InitializerTest(unittest.TestCase):
             result = subprocess.run(
                 [sys.executable, '-B', '-m', 'unittest',
                  'test_init.InitializerTest.test_build_and_output_packages_are_tracked',
+                 'test_init.InitializerTest.test_explicit_module_exception_keeps_its_build_outputs_ignored',
                  'test_tools.ToolsTest.test_hidden_untracked_source_blocks_release_record_and_signing'],
                 cwd='scripts/tests', env=env, text=True, capture_output=True, timeout=60,
             )
             self.assertEqual(list(Path(outside).iterdir()), [])
             self.assertEqual(result.returncode, 0, result.stderr)
+
+    @isolated_git()
+    def test_explicit_module_exception_keeps_its_build_outputs_ignored(self):
+        subprocess.run(['git', 'init', '-q'], check=True)
+        with Path('.gitignore').open('a') as rules:
+            rules.write('\n!/features/output/\n')
+        module = Path('features/output')
+        source = module / 'src/main/kotlin/feature/Home.kt'
+        source.parent.mkdir(parents=True)
+        source.touch()
+        (module / 'build.gradle.kts').touch()
+        for name in ('build', 'output'):
+            (module / name).mkdir()
+            (module / name / 'artifact').touch()
+        subprocess.run(['git', 'add', 'features'], check=True)
+        staged = subprocess.check_output(['git', 'ls-files', 'features'], text=True).splitlines()
+        self.assertCountEqual(staged, [str(source), str(module / 'build.gradle.kts')])
 
     @isolated_git()
     def test_build_and_output_packages_are_tracked(self):
@@ -244,6 +262,22 @@ class InitializerTest(unittest.TestCase):
         self.assertEqual(snapshot(), {k: v for k, v in before.items() if not k.startswith('.riso-init/')})
         self.cli()
         self.assertIn('Edited after interruption', next(Path('app/src/main').rglob('Home.kt')).read_text())
+
+    def test_missing_active_marker_after_replacement_and_edit_keeps_backup(self):
+        replace = init.replace
+
+        def interrupt(path, staged):
+            self.assertEqual(path, init.README)
+            replace(path, staged)
+            raise SystemExit
+
+        with patch.object(init, 'replace', interrupt), self.assertRaises(SystemExit):
+            init.apply(init.plan(NAME, PACKAGE))
+        (init.JOURNAL / 'active').unlink()
+        init.README.write_text(init.README.read_text() + '\nMy notes\n')
+        before = snapshot()
+        self.assertIn('Missing active marker', self.cli(['scripts/init-project.sh', '--rollback'], success=False))
+        self.assertEqual(snapshot(), before)
 
     def test_rollback_can_resume_after_consuming_a_backup(self):
         before = snapshot()

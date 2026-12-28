@@ -11,6 +11,12 @@ import me.haroldmartin.riso.RisoRadioGroup
 import me.haroldmartin.riso.RisoSwitchRow
 import me.haroldmartin.riso.RisoTheme
 
+private fun pagingEdit(checked: Boolean, status: Status): SettingsEdit = { latest ->
+    // During a save, toggle the queued value. After an error, honor the visible switch.
+    val isEnabled = if (status == Status.Saving) !latest.isHardwarePagingEnabled else checked
+    latest.copy(isHardwarePagingEnabled = isEnabled)
+}
+
 @Composable
 internal fun SettingsScreen(
     state: SettingsState,
@@ -46,10 +52,7 @@ internal fun SettingsScreen(
         }
         RisoSwitchRow(
             checked = settings.isHardwarePagingEnabled,
-            onCheckedChange = {
-                // Two taps before a save finishes should cancel each other.
-                onUpdate { latest -> latest.copy(isHardwarePagingEnabled = !latest.isHardwarePagingEnabled) }
-            },
+            onCheckedChange = { onUpdate(pagingEdit(it, state.status)) },
             enabled = isEnabled,
         ) { Text(stringResource(R.string.hardware_paging)) }
         Text(stringResource(R.string.paging_hint), style = RisoTheme.typography.supporting)

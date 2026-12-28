@@ -153,6 +153,33 @@ class AppTest {
     }
 
     @Test
+    fun editingAfterFailedSavePreservesOtherQueuedChanges() {
+        val gate = CompletableDeferred<Unit>()
+        store.writeGate = gate
+        store.failWrite = 1
+        openSettings()
+        ui.onNodeWithText("Paper").performClick()
+        ui.onNodeWithText("Hardware paging").performClick()
+        gate.complete(Unit)
+        ui.onNodeWithText("Retry").assertExists()
+        ui.onNodeWithText("Ink").performScrollTo().performClick()
+        ui.onNodeWithText("Ink").assertIsSelected()
+        ui.onNodeWithText("Hardware paging").assertIsOff()
+        assertEquals(Settings(ThemeChoice.Ink, false), store.saved)
+    }
+
+    @Test
+    fun togglingAgainAfterFailureUsesTheVisibleSwitch() {
+        store.failWrite = 1
+        openSettings()
+        val paging = ui.onNodeWithText("Hardware paging")
+        paging.performClick().assertIsOn()
+        ui.onNodeWithText("Retry").assertExists()
+        paging.performScrollTo().performClick().assertIsOff()
+        assertEquals(false, store.saved.isHardwarePagingEnabled)
+    }
+
+    @Test
     fun slowReadRetryKeepsSettingsVisibleAndProtectsStoredValues() {
         store.fail = true
         store.saved = Settings(ThemeChoice.Paper, false)

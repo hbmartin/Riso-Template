@@ -10,6 +10,6 @@
     <string name="paging_hint">Use the volume or page keys to turn pages. At the start or end, volume keys that cannot turn a page adjust the volume.</string>
     <string name="back">Back</string>
     <string name="read_error">Could not load settings. Using defaults.</string>
-    <string name="write_error">Could not save settings. Your previous settings are still in use.</string>
+    <string name="write_error">Could not save settings. Retry or edit a setting to save all pending changes.</string>
     <string name="retry">Retry</string>
 </resources>

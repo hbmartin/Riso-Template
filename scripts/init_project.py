@@ -216,13 +216,15 @@ def rollback():
     for entry in reversed(journal['files']):
         path = safe(Path(entry['path']))
         current = digest(contents(path))
+        if not active:
+            # A replacement consumes its staged payload, even if a subsequent edit
+            # hides the installed content. Keep the backups if activation is ambiguous.
+            intact = entry['after'] is None or digest(contents(JOURNAL / 'after' / path)) == entry['after']
+            check(intact and current != entry['after'],
+                  f'Missing active marker with possible changes in {path}. Preserving recovery files.')
+            continue
         if current == entry['before']:
             continue  # Never applied or already restored by an interrupted rollback.
-        if not active:
-            # Pre-activation edits belong to the developer. An applied change instead
-            # suggests a damaged journal, so keep the evidence and refuse cleanup.
-            check(current != entry['after'], f'Missing active marker with changes in {path}. Preserving recovery files.')
-            continue
         check(current == entry['after'], f'New edits in {path}. Resolve them before retrying --rollback.')
         backup = None
         if entry['before'] is not None:
