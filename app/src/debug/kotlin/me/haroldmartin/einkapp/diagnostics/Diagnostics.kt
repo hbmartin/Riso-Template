@@ -99,7 +99,7 @@ private fun FailureExample(fixture: Fixture, close: () -> Unit) {
     // Retry switches this isolated preview to the ready state.
     SettingsScreen(
         state = preview,
-        onUpdate = { preview = SettingsState(it, Status.Ready) },
+        onUpdate = { edit -> preview = SettingsState(edit(preview.settings), Status.Ready) },
         onRetry = { preview = preview.copy(status = Status.Ready) },
         onBack = close,
     )

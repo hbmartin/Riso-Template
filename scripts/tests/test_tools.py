@@ -10,10 +10,12 @@ import unittest
 from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+TESTS = Path(__file__).resolve().parent
+sys.path[:0] = [str(TESTS), str(TESTS.parent)]
 import android
 import device
 import sign
+from git_fixture import isolated_git
 
 
 def result():
@@ -26,7 +28,7 @@ class ToolsTest(unittest.TestCase):
     def test_lint_ignores_dependency_freshness_only(self):
         lint = ET.parse(android.ROOT / 'app/lint.xml')
         ignored = [issue.get('id') for issue in lint.findall("issue[@severity='ignore']")]
-        self.assertEqual(ignored, ['GradleDependency'])
+        self.assertCountEqual(ignored, ['GradleDependency', 'AndroidGradlePluginVersion'])
         self.assertIn('lint.warningsAsErrors = true', (android.ROOT / 'app/build.gradle.kts').read_text())
 
     def test_backup_and_transfer_exclude_every_storage_domain(self):
@@ -44,6 +46,7 @@ class ToolsTest(unittest.TestCase):
                 excluded = rules.findall(f"{section}/exclude[@path='.']")
                 self.assertEqual({item.get('domain') for item in excluded}, domains)
 
+    @isolated_git()
     def test_hidden_untracked_source_blocks_release_record_and_signing(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(android, 'ROOT', Path(folder)):
             root = android.ROOT

@@ -14,7 +14,7 @@ import me.haroldmartin.riso.RisoTheme
 @Composable
 internal fun SettingsScreen(
     state: SettingsState,
-    onUpdate: (Settings) -> Unit,
+    onUpdate: (SettingsEdit) -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -34,7 +34,7 @@ internal fun SettingsScreen(
         RisoRadioGroup(
             options = ThemeChoice.entries,
             selected = settings.theme,
-            onSelectionChange = { onUpdate(settings.copy(theme = it)) },
+            onSelectionChange = { choice -> onUpdate { it.copy(theme = choice) } },
             enabled = isEnabled,
         ) { choice ->
             val label = when (choice) {
@@ -46,7 +46,10 @@ internal fun SettingsScreen(
         }
         RisoSwitchRow(
             checked = settings.isHardwarePagingEnabled,
-            onCheckedChange = { onUpdate(settings.copy(isHardwarePagingEnabled = it)) },
+            onCheckedChange = {
+                // Two taps before a save finishes should cancel each other.
+                onUpdate { latest -> latest.copy(isHardwarePagingEnabled = !latest.isHardwarePagingEnabled) }
+            },
             enabled = isEnabled,
         ) { Text(stringResource(R.string.hardware_paging)) }
         Text(stringResource(R.string.paging_hint), style = RisoTheme.typography.supporting)

@@ -218,7 +218,11 @@ def rollback():
         current = digest(contents(path))
         if current == entry['before']:
             continue  # Never applied or already restored by an interrupted rollback.
-        check(active, f'Missing active marker with changes in {path}. Preserving recovery files.')
+        if not active:
+            # Pre-activation edits belong to the developer. An applied change instead
+            # suggests a damaged journal, so keep the evidence and refuse cleanup.
+            check(current != entry['after'], f'Missing active marker with changes in {path}. Preserving recovery files.')
+            continue
         check(current == entry['after'], f'New edits in {path}. Resolve them before retrying --rollback.')
         backup = None
         if entry['before'] is not None:

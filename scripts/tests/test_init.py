@@ -10,8 +10,9 @@ from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / 'scripts'))
+sys.path[:0] = [str(ROOT / 'scripts/tests'), str(ROOT / 'scripts')]
 import init_project as init
+from git_fixture import isolated_git
 
 PACKAGE = 'me.example.fieldnotes'
 NAME = "L'été & Ink"
@@ -83,13 +84,30 @@ class InitializerTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 init.plan(name, package)
 
+    @isolated_git()
+    def test_git_fixtures_ignore_inherited_hook_paths(self):
+        with tempfile.TemporaryDirectory() as outside:
+            env = dict(os.environ, GIT_DIR=outside + '/.git', GIT_WORK_TREE=outside,
+                       GIT_INDEX_FILE=outside + '/hook-index', GIT_OBJECT_DIRECTORY=outside + '/objects')
+            result = subprocess.run(
+                [sys.executable, '-B', '-m', 'unittest',
+                 'test_init.InitializerTest.test_build_and_output_packages_are_tracked',
+                 'test_tools.ToolsTest.test_hidden_untracked_source_blocks_release_record_and_signing'],
+                cwd='scripts/tests', env=env, text=True, capture_output=True, timeout=60,
+            )
+            self.assertEqual(list(Path(outside).iterdir()), [])
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    @isolated_git()
     def test_build_and_output_packages_are_tracked(self):
         git = ['git', '-c', 'core.excludesFile=/dev/null']
         subprocess.run([*git, 'init', '-q'], check=True)
         self.cli(ARGS[:-1] + ['build.buf2.output'])
-        for folder in ('build', 'output', 'app/build', 'app/output'):
-            Path(folder).mkdir()
-            (Path(folder) / 'artifact').touch()
+        for module in ('.', 'app', 'feature', 'buildSrc', 'build-logic', 'features/reader'):
+            for name in ('build', 'output'):
+                folder = Path(module, name)
+                folder.mkdir(parents=True)
+                (folder / 'artifact').touch()
         subprocess.run([*git, 'add', '-A'], check=True)
         staged = subprocess.check_output([*git, 'ls-files'], text=True).splitlines()
         sources = {str(path) for path in Path('app/src').rglob('*.kt')}
@@ -214,6 +232,18 @@ class InitializerTest(unittest.TestCase):
         before = snapshot()
         self.assertIn('Missing active marker', self.cli(['scripts/init-project.sh', '--rollback'], success=False))
         self.assertEqual(snapshot(), before)
+
+    def test_interruption_before_activation_preserves_subsequent_edits(self):
+        with patch.object(Path, 'touch', side_effect=SystemExit), self.assertRaises(SystemExit):
+            init.apply(init.plan(NAME, PACKAGE))
+        self.assertTrue(init.JOURNAL.is_dir())
+        self.assertFalse((init.JOURNAL / 'active').exists())
+        HOME.write_text(HOME.read_text() + '\n// Edited after interruption\n')
+        before = snapshot()
+        self.cli(['scripts/init-project.sh', '--rollback'])
+        self.assertEqual(snapshot(), {k: v for k, v in before.items() if not k.startswith('.riso-init/')})
+        self.cli()
+        self.assertIn('Edited after interruption', next(Path('app/src/main').rglob('Home.kt')).read_text())
 
     def test_rollback_can_resume_after_consuming_a_backup(self):
         before = snapshot()

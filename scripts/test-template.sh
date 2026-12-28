@@ -21,6 +21,7 @@ generate() (
     scripts/verify.sh
     python3 - "$1" "$2" <<'PY'
 from pathlib import Path
+import os
 import re
 import sys
 
@@ -28,6 +29,7 @@ sys.path.insert(0, 'scripts')
 from android import apk_in, inspect, require
 
 label, package = sys.argv[1:]
+require('ANDROID_SDK_ROOT' not in os.environ, 'The generated build inherited a second SDK path')
 badging, _ = inspect(apk_in('debug'), package + '.debug')
 require(f"application-label:'{label}'" in badging.splitlines(), 'Unexpected app label')
 test_xml = inspect(apk_in('androidTest/debug'), package + '.debug.test')[1]
@@ -48,4 +50,7 @@ PY
 generate "Field Notes" me.example.fieldnotes
 # Exercise the legacy environment through a symlink. AGP rejects two spellings of the same SDK.
 ln -s "$(sdk_path)" "$workspace/sdk"
-ANDROID_HOME="$workspace/sdk" ANDROID_SDK_ROOT="$workspace/sdk" generate "L'été & Ink" org.example.paper.reader --sample empty
+# Do not prefix a function call with these assignments. Bash can reveal an
+# older exported value when the function unsets a temporary assignment.
+export ANDROID_HOME="$workspace/sdk" ANDROID_SDK_ROOT="$workspace/sdk"
+generate "L'été & Ink" org.example.paper.reader --sample empty
