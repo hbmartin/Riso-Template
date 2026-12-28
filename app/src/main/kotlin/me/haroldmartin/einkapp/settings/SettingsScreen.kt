@@ -11,12 +11,6 @@ import me.haroldmartin.riso.RisoRadioGroup
 import me.haroldmartin.riso.RisoSwitchRow
 import me.haroldmartin.riso.RisoTheme
 
-private fun pagingEdit(checked: Boolean, status: Status): SettingsEdit = { latest ->
-    // During a save, toggle the queued value. After an error, honor the visible switch.
-    val isEnabled = if (status == Status.Saving) !latest.isHardwarePagingEnabled else checked
-    latest.copy(isHardwarePagingEnabled = isEnabled)
-}
-
 @Composable
 internal fun SettingsScreen(
     state: SettingsState,
@@ -27,11 +21,12 @@ internal fun SettingsScreen(
     Column(verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.medium)) {
         // The model serializes writes. Disabling a focused row even briefly drops keyboard focus.
         val hasReadError = state.status == Status.ReadError || state.status == Status.RetryingRead
+        val hasWriteError = state.status == Status.WriteError || state.status == Status.RetryingWrite
         val isEnabled = state.status != Status.Loading && !hasReadError
         val settings = state.settings
         RisoButton(onClick = onBack) { Text(stringResource(R.string.back)) }
         Text(stringResource(R.string.settings), style = RisoTheme.typography.title)
-        if (hasReadError || state.status == Status.WriteError) {
+        if (hasReadError || hasWriteError) {
             val error = if (hasReadError) R.string.read_error else R.string.write_error
             Text(stringResource(error))
             RisoButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
@@ -52,7 +47,7 @@ internal fun SettingsScreen(
         }
         RisoSwitchRow(
             checked = settings.isHardwarePagingEnabled,
-            onCheckedChange = { onUpdate(pagingEdit(it, state.status)) },
+            onCheckedChange = { checked -> onUpdate { it.copy(isHardwarePagingEnabled = checked) } },
             enabled = isEnabled,
         ) { Text(stringResource(R.string.hardware_paging)) }
         Text(stringResource(R.string.paging_hint), style = RisoTheme.typography.supporting)
