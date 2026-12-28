@@ -35,8 +35,9 @@ jobs:
         run: |
           sudo chmod a+rw /dev/kvm
           image="system-images;android-$API;default;x86_64"
-          sdkmanager "emulator" "$image"
-          echo no | avdmanager create avd -n smoke -k "$image" --device pixel_6
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$tools/sdkmanager" "emulator" "$image"
+          echo no | "$tools/avdmanager" create avd -n smoke -k "$image" --device pixel_6
           "$ANDROID_HOME/emulator/emulator" -avd smoke -port 5554 -no-window -gpu swiftshader -no-snapshot -no-audio -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
           timeout 300 bash -c 'until [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do sleep 3; done'
           if [[ "$SCREEN" == wide ]]; then
