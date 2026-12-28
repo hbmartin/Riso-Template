@@ -1,0 +1,10 @@
+<resources>
+    <color name="launch_background">#FFFFFF</color>
+    <bool name="light_bars">true</bool>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/launch_background</item>
+        <item name="android:windowLightStatusBar">@bool/light_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/light_bars</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+</resources>

@@ -1,0 +1,14 @@
+name: Template generation
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/android
+      - run: ./scripts/test-template.sh --build

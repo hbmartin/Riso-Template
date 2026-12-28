@@ -1,0 +1,173 @@
+"""Host checks shared by the template and initialized applications."""
+import argparse
+import hashlib
+import os
+import re
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+REPORTS = ROOT / 'build/reports'
+APKS = ROOT / 'app/build/outputs/apk'
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def run(*cmd, timeout=120, capture=True):
+    try:
+        result = subprocess.run(cmd, cwd=ROOT, text=True, timeout=timeout, check=True,
+                                stdout=subprocess.PIPE if capture else None,
+                                stderr=subprocess.STDOUT if capture else None)
+        return result.stdout
+    except subprocess.CalledProcessError as exc:
+        print(exc.stdout or '', file=sys.stderr)
+        print(f'Failed ({exc.returncode}): {cmd[0]} {cmd[1]}', file=sys.stderr)
+        raise SystemExit(exc.returncode) from exc
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError(f'Timed out after {timeout}s: {cmd[0]} {cmd[1]}') from exc
+
+
+def sdk():
+    home = os.getenv('ANDROID_HOME') or os.getenv('ANDROID_SDK_ROOT')
+    local = ROOT / 'local.properties'
+    if not home and local.is_file():
+        match = re.search(r'^sdk.dir=(.+)$', local.read_text(), re.M)
+        if match:
+            home = match[1].replace('\\ ', ' ')
+    require(home, 'Set ANDROID_HOME to your Android SDK or configure sdk.dir in local.properties.')
+    return Path(home)
+
+
+def tool(name):
+    path = sdk() / ('platform-tools' if name == 'adb' else 'build-tools/37.0.0') / name
+    require(path.is_file(), f'Missing {path}. Install platform-tools and build-tools;37.0.0 in SDK Manager.')
+    return str(path)
+
+
+def check_tools():
+    java = Path(os.environ['JAVA_HOME']) / 'bin/java' if os.getenv('JAVA_HOME') else 'java'
+    require(re.search(r'version "21[."]', run(java, '-version')), 'Set JAVA_HOME and PATH to JDK 21.')
+    require((sdk() / 'platforms/android-37.1/android.jar').is_file(), 'Install platforms;android-37.1 in SDK Manager.')
+    tool('aapt2')
+
+
+def gradle(*tasks):
+    print('Gradle', *tasks, flush=True)
+    run('./gradlew', '--console=plain', *tasks, timeout=1800, capture=False)
+
+
+def coordinates():
+    config = (ROOT / 'app/build.gradle.kts').read_text()
+    def field(name):
+        match = re.findall(r'^\s*' + name + r'\s*=\s*"?([\w.-]+)"?\s*$', config, re.M)
+        require(len(match) == 1, f'Cannot resolve {name} in app/build.gradle.kts')
+        return match[0]
+    return field('applicationId'), field('namespace'), field('versionName'), field('versionCode')
+
+
+def apk_in(folder):
+    apks = list((APKS / folder).glob('*.apk'))
+    require(len(apks) == 1, f'Expected one APK in {folder}, found {apks}. Run ./gradlew clean and retry.')
+    return apks[0]
+
+
+def inspect(apk, expected):
+    badging = run(tool('aapt2'), 'dump', 'badging', apk)
+    require(f"package: name='{expected}'" in badging, f'Wrong APK identity, expected {expected}')
+    xml = run(tool('aapt2'), 'dump', 'xmltree', apk, '--file', 'AndroidManifest.xml')
+    return badging, xml
+
+
+def inspect_release(apk, graph):
+    app, namespace, version, code = coordinates()
+    badging, xml = inspect(apk, app)
+    require(f"versionCode='{code}'" in badging and f"versionName='{version}'" in badging, 'Version mismatch')
+    require(f"launchable-activity: name='{namespace}.MainActivity'" in badging, 'Wrong launcher')
+    require('application-debuggable' not in badging and 'android:debuggable' not in xml, 'Debuggable APK')
+    require(re.search(r'android:allowBackup[^=]*=(?:\(type 0x12\))?(?:0x0|false)\b', xml), 'Backup policy changed')
+    exported = re.findall(r'android:exported[^=]*=(?:\(type 0x12\))?(?:0xffffffff|true)\b', xml)
+    # ProfileInstaller is AndroidX's permission-protected baseline profile receiver.
+    allowed = [namespace + '.MainActivity']
+    for component in re.split(r'\bE: ', xml):
+        if 'android:exported' in component and re.search(r'android:exported[^=]*=(?:0xffffffff|true)', component):
+            if 'androidx.profileinstaller.ProfileInstallReceiver"' in component and 'android.permission.DUMP"' in component:
+                allowed.append('androidx.profileinstaller.ProfileInstallReceiver')
+            else:
+                require(f'="{namespace}.MainActivity"' in component, 'Unexpected exported component')
+    require(len(exported) == len(allowed), 'Unexpected exported component')
+    permissions = set(re.findall(r"uses-permission[^:]*: name='([^']+)'", badging))
+    unexpected = permissions - {app + '.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'}
+    require(not unexpected, f'Unexpected permissions: {unexpected}')
+    require('FAILED' not in graph and 'releaseRuntimeClasspath' in graph, 'Unresolved release dependencies')
+    for denied in ('com.google.android.gms:', 'com.google.firebase:', 'com.google.mlkit:', 'ui-test-manifest',
+                   'androidx.compose.ui:ui-tooling:', 'org.robolectric:'):
+        require(denied not in graph, 'Unexpected dependency: ' + denied)
+    mapping = ROOT / 'app/build/outputs/mapping/release/mapping.txt'
+    require(mapping.is_file() and mapping.stat().st_size, 'Missing R8 mapping')
+    require('diagnostics.Inspector' not in mapping.read_text(), 'Diagnostic classes found')
+    with zipfile.ZipFile(apk) as archive:
+        for path in archive.namelist():
+            require(not path.endswith(('.dll', '.dylib', '.jnilib')) and not path.startswith('native/'),
+                    f'Unexpected desktop library: {path}')
+            if path.endswith('.dex'):
+                data = archive.read(path)
+                for marker in (b'Back to settings', b'Simulated settings', b'Long item for testing', b'PagingExample'):
+                    require(marker not in data, 'Debug fixture in release APK')
+    print(f'Checked {apk.name}: {app} {version} ({code}), launcher, backup, exports, permissions, R8, runtime graph.')
+
+
+def clean_commit():
+    if (ROOT / '.git').exists() and not run('git', 'status', '--porcelain').strip():
+        return run('git', 'rev-parse', 'HEAD').strip()
+    return None
+
+
+def release():
+    stamp = REPORTS / 'checked-apk.txt'
+    stamp.unlink(missing_ok=True)
+    commit = clean_commit()
+    gradle(':app:assembleRelease')
+    graph = run('./gradlew', '--console=plain', ':app:dependencies', '--configuration',
+                'releaseRuntimeClasspath', timeout=600)
+    REPORTS.mkdir(parents=True, exist_ok=True)
+    (REPORTS / 'release-dependencies.txt').write_text(graph)
+    apk = apk_in('release')
+    inspect_release(apk, graph)
+    if commit and commit == clean_commit():
+        checksum = hashlib.sha256(apk.read_bytes()).hexdigest()
+        stamp.write_text(f'{commit} {checksum}\n')
+    else:
+        print('Signing requires a clean Git checkout. No signing record written.')
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('command', choices=['release', 'verify'])
+    parser.add_argument('--quick', action='store_true')
+    args = parser.parse_args()
+    check_tools()
+    if args.command == 'release':
+        release()
+        return
+    gradle(':app:testDebugUnitTest', ':app:assembleDebug')
+    if args.quick:
+        return
+    run(sys.executable, '-B', '-m', 'unittest', 'discover', '-s', 'scripts/tests', '-v',
+        timeout=300, capture=False)
+    gradle(':app:lintDebug', ':app:detektMain', ':app:validateDebugScreenshotTest',
+           ':app:assembleDebugAndroidTest')
+    release()
+    if (ROOT / 'scripts/test-template.sh').exists() and not os.getenv('GITHUB_ACTIONS'):
+        run('scripts/test-template.sh', '--build', capture=False, timeout=3600)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, ValueError, zipfile.BadZipFile) as error:
+        sys.exit(str(error))

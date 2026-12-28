@@ -5,9 +5,20 @@ updates:
     schedule:
       interval: weekly
     groups:
-      gradle-dependencies:
+      detekt:
         patterns:
-          - "*"
+          - "*detekt*"
+      compose:
+        patterns:
+          - "androidx.compose*"
+          - "org.jetbrains.kotlin*"
+          - "me.haroldmartin:riso-compose"
+          - "com.android.compose.screenshot*"
+          - "com.android.tools.screenshot*"
+      android:
+        patterns:
+          - "androidx.*"
+          - "com.android.*"
   - package-ecosystem: github-actions
     directory: "/"
     schedule:

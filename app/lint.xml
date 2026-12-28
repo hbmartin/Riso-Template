@@ -1,0 +1,6 @@
+<lint>
+    <!-- Keep the explicitly selected DataStore baseline until a tested update. -->
+    <issue id="GradleDependency">
+        <ignore regexp="androidx.datastore:datastore-preferences than 1\.1\.7 " />
+    </issue>
+</lint>

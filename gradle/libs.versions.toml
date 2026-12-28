@@ -11,10 +11,20 @@ updatesCheck = "0.67.0"
 hbmartinRules = "2.0.0-beta.2"
 composeRules = "0.7.0"
 riso = "0.4.0"
+datastore = "1.1.7"
 
 [libraries]
+androidx-core = { module = "androidx.core:core-ktx", version = "1.20.0" }
+androidx-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
+androidx-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
+androidx-ui-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
+androidx-test-runner = { module = "androidx.test:runner", version = "1.7.0" }
+robolectric = { module = "org.robolectric:robolectric", version = "4.18.1" }
+screenshot-validation = { module = "com.android.tools.screenshot:screenshot-validation-api", version = "0.0.1-alpha18" }
 androidx-lifecycle-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 androidx-lifecycle-process = { module = "androidx.lifecycle:lifecycle-process", version.ref = "lifecycle" }
+androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
+androidx-datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
@@ -31,7 +41,7 @@ detekt-compose = { group = "io.nlopez.compose.rules", name = "detekt", version.r
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
-android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 detekt = { id = "dev.detekt", version.ref = "detekt" }
-updatesCheck = { id = "com.github.ben-manes.versions", version.ref = "updatesCheck" }
+updatesCheck = { id = "io.github.ben-manes.versions", version.ref = "updatesCheck" }
+screenshot = { id = "com.android.compose.screenshot", version = "0.0.1-alpha16" }
