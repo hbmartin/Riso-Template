@@ -26,7 +26,8 @@ def snapshot():
 
 def copy_project(dest):
     ignore = shutil.ignore_patterns('.git', '.idea', '.gradle', '.kotlin', 'build', 'local.properties',
-                                    '__pycache__', '*.keystore', '*.jks', '*.p12', '*.pfx', '.riso-init', 'opencode.jsonc')
+                                    '__pycache__', '*.keystore', '*.jks', '*.p12', '*.pfx', '.riso-init',
+                                    '.riso-stage-*', 'opencode.jsonc', 'reviews_triage', 'triage_decisions.db*')
     shutil.copytree(ROOT, dest, symlinks=True, ignore=ignore)
 
 
@@ -81,6 +82,29 @@ class InitializerTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 init.plan(name, package)
 
+    def test_shared_prefix_allows_new_identity_and_still_rejects_stale_references(self):
+        package = init.BASE + 'notes'
+        args = ARGS[:-1] + [package]
+        original = HOME.read_text()
+        for stale in (init.BASE + '.Home', init.SOURCE + '/Home.kt'):
+            HOME.write_text(original + '\n// ' + stale)
+            self.assertIn('Unrecognized reference', self.cli(args + ['--dry-run'], success=False))
+        HOME.write_text(original)
+        self.cli(args + ['--dry-run'])
+        self.cli(args)
+        moved = Path(str(HOME).replace(init.SOURCE, package.replace('.', '/')))
+        self.assertIn('package ' + package, moved.read_text())
+
+    def test_writable_checkout_in_read_only_parent(self):
+        parent = Path.cwd().parent
+        mode = parent.stat().st_mode
+        try:
+            parent.chmod(0o555)
+            self.cli()
+        finally:
+            parent.chmod(mode)
+        self.assertFalse(list(Path.cwd().glob('.riso-stage-*')))
+
     def test_no_partial_edits_on_conflict(self):
         for path in (HOME, init.SETTINGS, init.GRADLE, next(iter(init.REMOVE)), init.STRINGS):
             original = path.read_bytes()
@@ -116,7 +140,7 @@ class InitializerTest(unittest.TestCase):
         self.assertFalse((Path.cwd().parent / 'outside').exists())
 
     def test_failures_and_interruption(self):
-        for fail_at, exception in [(init.GRADLE, OSError), (HOME, OSError), (HOME, SystemExit)]:
+        for fail_at, exception in [(init.GRADLE, OSError), (HOME, OSError), (HOME, SystemExit), (init.SCRIPT, SystemExit)]:
             before = snapshot()
             original = init.replace
 
@@ -129,9 +153,48 @@ class InitializerTest(unittest.TestCase):
             with patch.object(init, 'replace', fail_once), self.assertRaises(exception):
                 init.apply(init.plan(NAME, PACKAGE))
             if exception is SystemExit:
-                self.cli(success=False)
+                if fail_at == init.SCRIPT:
+                    self.assertIn('Already initialized', self.cli())
+                else:
+                    self.cli(success=False)
                 self.cli(['scripts/init-project.sh', '--rollback'])
             self.assertEqual(snapshot(), before)
+
+    def test_stub_recovers_after_cleanup_failure_and_checks_the_backup(self):
+        before = snapshot()
+        remove = shutil.rmtree
+
+        def fail_cleanup(path, *args, **kwargs):
+            if path == init.JOURNAL:
+                raise OSError('interrupted cleanup')
+            remove(path, *args, **kwargs)
+
+        with patch.object(shutil, 'rmtree', fail_cleanup), self.assertRaisesRegex(OSError, 'interrupted cleanup'):
+            init.apply(init.plan(NAME, PACKAGE))
+        rollback = ['scripts/init-project.sh', '--rollback']
+        backup = init.JOURNAL / 'before' / init.SCRIPT
+        original = backup.read_bytes()
+        backup.write_text('raise SystemExit(0)')
+        self.assertIn('No intact', self.cli(rollback, success=False))
+        backup.write_bytes(original)
+        self.cli(rollback)
+        self.assertEqual(snapshot(), before)
+
+    def test_stale_plan_cannot_undo_another_successful_run(self):
+        changes = init.plan(NAME, PACKAGE)
+        rename = Path.rename
+        completed = {}
+
+        def publish_after_other_run(path, target):
+            if target == init.JOURNAL:
+                self.cli()
+                completed.update(snapshot())
+            return rename(path, target)
+
+        with patch.object(Path, 'rename', publish_after_other_run), self.assertRaisesRegex(ValueError, 'during staging'):
+            init.apply(changes)
+        self.assertEqual(snapshot(), {k: v for k, v in completed.items() if not k.startswith('.riso-stage-')})
+        self.assertFalse(init.JOURNAL.exists())
 
     def test_concurrent_edit_survives(self):
         changes = init.plan(NAME, PACKAGE)

@@ -18,6 +18,13 @@ def require(condition, message):
         raise ValueError(message)
 
 
+class CommandFailed(SystemExit):
+    """Preserve the process exit code and captured diagnostics for callers that need them."""
+    def __init__(self, code, output):
+        super().__init__(code)
+        self.output = output or ''
+
+
 def run(*cmd, timeout=120, capture=True):
     try:
         result = subprocess.run(cmd, cwd=ROOT, text=True, timeout=timeout, check=True,
@@ -27,7 +34,7 @@ def run(*cmd, timeout=120, capture=True):
     except subprocess.CalledProcessError as exc:
         print(exc.stdout or '', file=sys.stderr)
         print(f'Failed ({exc.returncode}): {cmd[0]} {cmd[1]}', file=sys.stderr)
-        raise SystemExit(exc.returncode) from exc
+        raise CommandFailed(exc.returncode, exc.stdout) from exc
     except subprocess.TimeoutExpired as exc:
         raise ValueError(f'Timed out after {timeout}s: {cmd[0]} {cmd[1]}') from exc
 
@@ -64,7 +71,7 @@ def gradle(*tasks):
 def coordinates():
     config = (ROOT / 'app/build.gradle.kts').read_text()
     def field(name):
-        match = re.findall(r'^\s*' + name + r'\s*=\s*"?([\w.-]+)"?\s*$', config, re.M)
+        match = re.findall(r'^[ \t]*' + name + r'\s*=\s*"?([\w.-]+)"?[ \t]*(?://[^\r\n]*)?$', config, re.M)
         require(len(match) == 1, f'Cannot resolve {name} in app/build.gradle.kts')
         return match[0]
     return field('applicationId'), field('namespace'), field('versionName'), field('versionCode')

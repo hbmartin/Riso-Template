@@ -42,6 +42,14 @@ The minimum device API is 29. The target is 37. The compiler needs the 37.1 plat
 
 Full verification includes the quick tasks, Python script tests, static analysis, screenshot comparison, instrumentation compilation and release inspection. It never selects a connected device. Reports are under `app/build/reports/` and `build/reports/`. Host UI tests use Robolectric at API 35. The device workflow runs the restart check separately.
 
+CI also tests two Semgrep rules for Android command-line tool paths and atomic sandbox recovery writes. To run the same checks locally with Semgrep 1.190.0, use
+
+```sh
+semgrep --test config/semgrep
+semgrep scan --error --config config/semgrep/android.yml --config config/semgrep/recovery.yml \
+  .github/actions .github/workflows scripts/device.py
+```
+
 Previews in `app/src/screenshotTest/kotlin/preview/Screens.kt` fix the title, size, palette, locale and font scale. The title stays constant through initialization. Compare Paper Home, Ink Settings and double-size RTL Settings. To accept an intentional change, run `./gradlew :app:updateDebugScreenshotTest`, inspect the images in `app/src/screenshotTestDebug/reference/` and commit them with the UI change. A screenshot plugin path encoding bug can cause `NoSuchFileException` in checkouts with non-ASCII characters in the absolute path. Use an ASCII checkout path for these tasks. Spaces in the path and Unicode in the app label work.
 
 ## Maintain a generated project

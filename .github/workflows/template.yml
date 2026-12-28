@@ -1,5 +1,10 @@
 name: Template generation
-on: [push, pull_request, workflow_dispatch]
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -11,4 +16,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/android
-      - run: ./scripts/test-template.sh --build
+      - name: Verify generated projects using only the checkout SDK setting
+        run: |
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+          unset ANDROID_HOME ANDROID_SDK_ROOT
+          ./scripts/test-template.sh --build

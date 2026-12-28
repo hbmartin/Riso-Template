@@ -1,0 +1,10 @@
+steps:
+  # ruleid: explicit-android-sdk-tool
+  - run: sdkmanager "platform-tools"
+  - run: |
+      # ruleid: explicit-android-sdk-tool
+      echo no | avdmanager create avd
+      # ok: explicit-android-sdk-tool
+      "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools"
+      # ok: explicit-android-sdk-tool
+      "$tools/avdmanager" list avd

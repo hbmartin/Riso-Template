@@ -21,7 +21,9 @@ The device helper builds with `-PisolatedDeviceTest`, which replaces `.debug` wi
 3. Require a complete pass for each named test. Save device information, test results and the synthetic screenshot in `build/reports/device/`. The serial is for local selection only. Review any new fixture data before sharing reports.
 4. Remove the test APK and sandbox installed by this run. Preserve ordinary debug and release installations.
 
-If the run is interrupted, inspect `build/sandbox-install.json` before cleaning build output. Match its serial to the connected device. For each exact package recorded as installed, check `adb -s SERIAL shell pm path PACKAGE`. Only if ownership is clear, remove that run's package with `adb -s SERIAL uninstall PACKAGE`, test APK first. Remove the local recovery file once those packages are absent. If ownership is unclear, keep the packages and use a fresh emulator. Do not clear an existing app to unblock the test.
+If the run is interrupted, inspect `build/sandbox-install.json` before cleaning build output. Match its serial to the connected device. Check each name under `installed` and any `pending` package with `adb -s SERIAL shell pm path PACKAGE`.
+
+An install recorded as `pending` may have completed before ADB lost contact. The runner only uninstalls packages it confirmed installing. A pending entry alone cannot establish ownership. If ownership is clear, remove that run's package with `adb -s SERIAL uninstall PACKAGE`, test APK first. Remove the local recovery file once those packages are absent. If ownership is unclear, keep the packages and use a fresh emulator. Do not clear an existing app to unblock the test.
 
 ## Manual acceptance
 

@@ -1,16 +1,33 @@
 """Install a developer build or exercise an isolated, explicitly selected test target."""
 import argparse
 import json
+import os
 import re
 import signal
 import subprocess
 import sys
+import tempfile
 import time
+from pathlib import Path
 
-from android import REPORTS, apk_in, check_tools, coordinates, gradle, inspect, require, run, tool
+from android import CommandFailed, REPORTS, apk_in, check_tools, coordinates, gradle, inspect, require, run, tool
 
 RUNNER = 'androidx.test.runner.AndroidJUnitRunner'
 CASES = ('seedPreferences', 'verifyAfterRestart')
+
+
+def record_install(path, serial, installed, pending=None, *, create=False):
+    """Publish a complete snapshot without clobbering an earlier run's recovery record."""
+    with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+        snapshot = Path(folder) / path.name
+        with snapshot.open('w') as handle:
+            json.dump({'serial': serial, 'installed': installed, 'pending': pending}, handle)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if create:
+            os.link(snapshot, path)  # Exclusive creation, even if another run started after preflight.
+        else:
+            os.replace(snapshot, path)
 
 
 def parse_result(output, test_class, method):
@@ -69,7 +86,9 @@ class Device:
 
     def install(self, apk, replace=False):
         result = self.adb('install', '-r' if replace else '-R', '-t', apk)
-        require('Success' in result.splitlines(), f'Installation failed: {result}')
+        if 'Success' not in result.splitlines():
+            print(f'Installation failed: {result}', file=sys.stderr)
+            raise CommandFailed(1, result)
 
     def prepare_packages(self, installed, enable):
         for name in installed:
@@ -91,17 +110,26 @@ class Device:
         reports = REPORTS / 'device'
         reports.mkdir(parents=True, exist_ok=True)
         recovery = REPORTS.parent / 'sandbox-install.json'
-        with recovery.open('x') as handle:
-            json.dump({'serial': self.serial, 'installed': []}, handle)
         installed = []
+        pending = None
+        record_install(recovery, self.serial, installed, create=True)
         try:
             for stale in ('settings.png', *(case + '.txt' for case in CASES)):
                 (reports / stale).unlink(missing_ok=True)
             (reports / 'device.json').write_text(json.dumps(info, indent=2))
             for name, artifact in ((package, apk), (test_id, tests)):
-                self.install(artifact)
+                pending = name
+                record_install(recovery, self.serial, installed, pending)
+                try:
+                    self.install(artifact)
+                except CommandFailed as error:
+                    # Only an explicit package-manager rejection rules out a completed install.
+                    if re.search(r'Failure \[INSTALL_(?:PARSE_)?FAILED_[A-Z0-9_]+(?:\]|:)', error.output):
+                        pending = None
+                    raise
                 installed.append(name)
-                recovery.write_text(json.dumps({'serial': self.serial, 'installed': installed}))
+                pending = None
+                record_install(recovery, self.serial, installed)
             if enable:
                 # Some e-readers disable new packages asynchronously after adb install returns.
                 time.sleep(3)
@@ -124,8 +152,10 @@ class Device:
                 name = installed[-1]
                 require('Success' in self.adb('uninstall', name).splitlines(), f'Cleanup failed for {name}')
                 installed.pop()
-                recovery.write_text(json.dumps({'serial': self.serial, 'installed': installed}))
-            recovery.unlink()
+                record_install(recovery, self.serial, installed, pending)
+            # A lost adb response leaves ownership uncertain. Keep the evidence for manual recovery.
+            if pending is None:
+                recovery.unlink()
 
     def launch(self):
         base, namespace, _, _ = coordinates()

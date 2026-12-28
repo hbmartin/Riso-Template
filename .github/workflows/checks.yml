@@ -1,5 +1,10 @@
 name: Android checks
-on: [push, pull_request, workflow_dispatch]
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -10,6 +15,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Test and run Semgrep rules
+        env:
+          SEMGREP_SEND_METRICS: 'off'
+          SEMGREP_ENABLE_VERSION_CHECK: '0'
+        run: |
+          pipx run --spec semgrep==1.190.0 semgrep --test config/semgrep
+          pipx run --spec semgrep==1.190.0 semgrep scan --error \
+            --config config/semgrep/android.yml --config config/semgrep/recovery.yml \
+            .github/actions .github/workflows scripts/device.py
       - uses: ./.github/actions/android
       - run: ./scripts/verify.sh
       - if: failure()
