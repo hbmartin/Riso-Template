@@ -10,6 +10,8 @@ Generated apps record the template version in `.riso.json`. The newest heading h
 - Generated projects include first-feature guidance and a later onboarding review. The template tests replace Items with a checklist in a disposable generated project.
 - Host checks support JDK 21 discovery, summary output, optional parallel tests and per-test time limits. The preview checks use a small measured tolerance. Custom Detekt rules inherit their published options with documented exceptions.
 - Run the ordered device tests with `./scripts/emulator-test.sh` or install named debug copies with `./scripts/install-debug.sh --serial SERIAL --copy NAME`.
+- Setup stops instead of deleting notes written inside the `AGENTS.md` setup block, and titles that file with the app name.
+- Agents draft upstream issues and file them only after the user approves.
 
 ## 0.2.0
 

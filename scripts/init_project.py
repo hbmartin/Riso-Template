@@ -27,7 +27,7 @@ README = Path('README.md')
 AGENTS = Path('AGENTS.md')
 CHANGELOG = Path('CHANGELOG.md')
 AGENT_SETUP = re.compile(
-    r'^<!-- begin template setup -->\r?\n.*?^<!-- end template setup -->(?:\r?\n|$)(?:\r?\n)?',
+    r'^(<!-- begin template setup -->\r?\n.*?^<!-- end template setup -->)(?:\r?\n|$)(?:\r?\n)?',
     re.M | re.S,
 )
 REMOVE = {Path(name) for name in (
@@ -92,6 +92,14 @@ def intro(text):
     return match[0]
 
 
+def setup_digest(match):
+    return digest(match[1].replace('\r\n', '\n').encode())
+
+
+def heading(name):
+    return '# ' + re.sub(r'([\\*_\x60\[\]#!|])', r'\\\1', html.escape(name, quote=False))
+
+
 def render(path, text, name, package, manifest):
     if path == GRADLE:
         for key in ['namespace', 'applicationId']:
@@ -110,10 +118,15 @@ def render(path, text, name, package, manifest):
     elif path == README:
         header = intro(text)
         check(digest(header.encode()) == manifest['intro'], 'Edited README template introduction would be removed')
-        title = re.sub(r'([\\*_\x60\[\]#!|])', r'\\\1', html.escape(name, quote=False))
-        text = f'# {title}\n\nAndroid application `{package}`.\n' + text[len(header):]
+        text = f'{heading(name)}\n\nAndroid application `{package}`.\n' + text[len(header):]
     elif path == AGENTS:
-        return AGENT_SETUP.sub('', text, count=1).encode()
+        setup = AGENT_SETUP.search(text)
+        if setup:
+            check(setup_digest(setup) == manifest['agent_setup'],
+                  'Edited AGENTS.md template setup would be removed. Move your notes outside the setup markers.')
+            text = text[:setup.start()] + text[setup.end():]
+        # Keep a title the user already changed.
+        return re.sub(r'\A# Riso Template(?=\r?\n|\Z)', lambda _: heading(name), text).encode()
     elif path.suffix == '.kt':
         if SOURCE in path.as_posix():
             expected = BASE + ''.join('.' + part for part in path.parent.as_posix().split(SOURCE, 1)[1].split('/') if part)
