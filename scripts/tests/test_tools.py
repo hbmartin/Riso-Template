@@ -1,6 +1,7 @@
 import errno
 import io
 import json
+import os
 import subprocess
 from contextlib import contextmanager, redirect_stderr
 from pathlib import Path
@@ -25,19 +26,19 @@ def result():
 
 
 @contextmanager
-def tagged_checkout(*tracked_scripts):
+def tagged_checkout(*tracked):
     with isolated_git(), tempfile.TemporaryDirectory() as folder, patch.object(android, 'ROOT', Path(folder)):
         root = android.ROOT
         # Reproduce the hidden-module case even if the app has added module exceptions.
         (root / '.gitignore').write_text('**/build/\n**/output/\n/local.properties\n.DS_Store\n'
                                         '/.riso-stage-*/\n/.riso-init/\nreviews_triage/\n')
-        for name in tracked_scripts:
+        for name in tracked:
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.touch()
         git = ['git', '-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Test', '-c', 'user.email=test@example.org']
         subprocess.run([*git, 'init', '-q'], cwd=root, check=True)
-        subprocess.run([*git, 'add', '.gitignore', *tracked_scripts], cwd=root, check=True)
+        subprocess.run([*git, 'add', '-f', '.gitignore', *tracked], cwd=root, check=True)
         subprocess.run([*git, 'commit', '-q', '--no-gpg-sign', '-m', 'fixture'], cwd=root, check=True)
         subprocess.run([*git, 'tag', '--no-sign', 'v1.0'], cwd=root, check=True)
         yield root
@@ -159,6 +160,79 @@ class ToolsTest(unittest.TestCase):
                     self.assertIn(str(hidden.relative_to(root)), log.getvalue())
                     hidden.unlink()
             self.assertEqual(android.clean_commit(), commit)
+
+    def test_committed_modules_inside_build_directories_are_not_generated_output(self):
+        # Teams can force-add a module below build/. Git then hides any file added to it later.
+        with tagged_checkout('build.gradle.kts', 'features/build.gradle.kts', 'features/build/impl/build.gradle.kts',
+                             'build/shared/src/main/kotlin/Shared.kt') as root:
+            commit = sign.validate_tag('v1.0', '1.0')
+            for name in ('features/build/impl/build/generated/api/src/main/kotlin/Client.kt',
+                         'build/generated/api/src/main/kotlin/Client.kt',
+                         'build/kotlin-dsl/plugins-blocks/extracted/convention.gradle.kts'):
+                output = root / name
+                output.parent.mkdir(parents=True)
+                output.touch()
+            self.assertEqual(sign.validate_tag('v1.0', '1.0'), commit)
+
+            for name in ('features/build/impl/src/main/kotlin/Hidden.kt', 'build/shared/src/main/kotlin/Hidden.kt',
+                         'build/kotlin-dsl/build.gradle.kts'):
+                with self.subTest(name=name):
+                    hidden = root / name
+                    hidden.parent.mkdir(parents=True, exist_ok=True)
+                    hidden.touch()
+                    try:
+                        self.assertEqual(android.run('git', 'status', '--porcelain', '--untracked-files=normal'), '')
+                        with redirect_stderr(io.StringIO()) as log:
+                            with self.assertRaisesRegex(ValueError, 'clean tagged checkout'):
+                                sign.validate_tag('v1.0', '1.0')
+                        self.assertIn(name, log.getvalue())
+                    finally:
+                        hidden.unlink()
+            self.assertEqual(android.clean_commit(), commit)
+
+    def test_nested_links_outside_the_checkout_block_signing(self):
+        with tagged_checkout() as root, tempfile.TemporaryDirectory() as outside:
+            commit = sign.validate_tag('v1.0', '1.0')
+            clone = root / 'reviews_triage/notes'
+            android.run('git', 'init', '-q', clone)
+            (clone / '2026').mkdir()
+            (clone / 'latest').symlink_to('2026')
+            (clone / 'loop').symlink_to('.')
+            (clone / 'missing').symlink_to('nowhere')
+            self.assertEqual(sign.validate_tag('v1.0', '1.0'), commit)
+            (clone / 'module').symlink_to(outside)
+            with redirect_stderr(io.StringIO()) as log:
+                self.assertIsNone(android.clean_commit())
+            self.assertIn('reviews_triage/notes/module', log.getvalue())
+
+    def test_unusual_file_names_are_checked_and_escaped(self):
+        with tagged_checkout('app/build.gradle.kts') as root:
+            commit = sign.validate_tag('v1.0', '1.0')
+            # Text mode would turn the carriage return into a newline and lose the directory.
+            clone = root / 'reviews_triage/notes\r'
+            android.run('git', 'init', '-q', clone)
+            self.assertEqual(sign.validate_tag('v1.0', '1.0'), commit)
+            hidden = clone / 'src/Hidden\n\x1b[2K.kt'
+            hidden.parent.mkdir()
+            hidden.touch()
+            with redirect_stderr(io.StringIO()) as log:
+                self.assertIsNone(android.clean_commit())
+            self.assertIn(r"'reviews_triage/notes\r/src/Hidden\n\x1b[2K.kt'", log.getvalue())
+            self.assertNotIn('\x1b', log.getvalue())
+            hidden.unlink()
+
+            for name, accepted in ((b'app/build/generated/api/src/caf\xe9.kt', True),
+                                   (b'features/output/src/caf\xe9.kt', False)):
+                with self.subTest(name=name):
+                    path = root / os.fsdecode(name)
+                    path.parent.mkdir(parents=True)
+                    try:
+                        path.touch()
+                    except OSError:
+                        self.skipTest('This filesystem only accepts UTF-8 names')
+                    with redirect_stderr(io.StringIO()) as log:
+                        self.assertEqual(android.clean_commit(), commit if accepted else None)
+                    self.assertEqual('features/output/src/caf' in log.getvalue(), not accepted)
 
     def test_retired_initializer_copies_are_not_release_inputs(self):
         with tagged_checkout() as root:

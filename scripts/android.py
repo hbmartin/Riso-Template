@@ -25,17 +25,17 @@ class CommandFailed(SystemExit):
         self.output = output or ''
 
 
-def run(*cmd, timeout=120, capture=True, merge_stderr=False):
+def run(*cmd, timeout=120, capture=True, merge_stderr=False, text=True):
     stderr = subprocess.STDOUT if merge_stderr else subprocess.PIPE
     try:
-        result = subprocess.run(cmd, cwd=ROOT, text=True, timeout=timeout, check=True,
+        result = subprocess.run(cmd, cwd=ROOT, text=text, timeout=timeout, check=True,
                                 stdout=subprocess.PIPE if capture else None,
                                 stderr=stderr if capture else None)
         if result.stderr:
-            print(result.stderr, end='', file=sys.stderr)
+            print(os.fsdecode(result.stderr), end='', file=sys.stderr)
         return result.stdout
     except subprocess.CalledProcessError as exc:
-        output = '\n'.join(stream for stream in (exc.stdout, exc.stderr) if stream)
+        output = '\n'.join(os.fsdecode(stream) for stream in (exc.stdout, exc.stderr) if stream)
         print(output, file=sys.stderr)
         print(f'Failed ({exc.returncode}): {cmd[0]} {cmd[1]}', file=sys.stderr)
         raise CommandFailed(exc.returncode, output) from exc
@@ -133,6 +133,12 @@ def inspect_release(apk, graph):
     print(f'Checked {apk.name}: {app} {version} ({code}), launcher, backup, exports, permissions, R8, runtime graph.')
 
 
+def git_files(*args):
+    # Names can hold any byte except NUL. Text mode would reject some and change carriage returns.
+    names = run('git', 'ls-files', '-z', *args, text=False).split(b'\0')
+    return [os.fsdecode(name) for name in names if name]
+
+
 def nested_inputs(directory):
     # Git reports a nested repository as a single directory, even if it contains
     # only notes. Inspect its files without running Git there or following links.
@@ -144,33 +150,39 @@ def nested_inputs(directory):
             yield from nested_inputs(path)
         elif 'src' in path.parts or entry.name.endswith(('.gradle', '.gradle.kts')):
             yield path
+        elif entry.is_dir() and not entry.resolve().is_relative_to(ROOT.resolve()):
+            # Gradle follows links, but no check covers a directory outside this checkout.
+            yield path
 
 
-def generated_output(path, build_dirs):
-    for parent in path.parents:
-        if parent in build_dirs:
-            parts = path.relative_to(parent).parts
+def generated_output(path, tracked):
+    for project in path.parents:
+        if project / 'build.gradle' in tracked or project / 'build.gradle.kts' in tracked:
+            folder, *parts = path.relative_to(project).parts
             # Keep checking direct build/src and build/build.gradle* inputs:
             # the directory itself could be a module named "build".
-            return parts[0] == 'kotlin-dsl' or (parts[0] != 'src' and 'src' in parts[1:-1])
+            if folder != 'build' or not parts or parts[0] == 'src':
+                return False
+            # Committed files make build/<name> a module instead of a generator's output.
+            if project / 'build' / parts[0] in tracked:
+                return False
+            return parts[:2] == ['kotlin-dsl', 'plugins-blocks'] or 'src' in parts[1:-1]
     return False
 
 
 def ignored_project_input():
-    ignored = run('git', 'ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--',
-                  ':(glob)**/src/**', ':(glob)**/*.gradle', ':(glob)**/*.gradle.kts',
-                  ':(exclude,glob)**/.DS_Store', ':(exclude,glob).riso-stage-*/**')
+    ignored = git_files('--others', '--ignored', '--exclude-standard', '--',
+                        ':(glob)**/src/**', ':(glob)**/*.gradle', ':(glob)**/*.gradle.kts',
+                        ':(exclude,glob)**/.DS_Store', ':(exclude,glob).riso-stage-*/**')
     if not ignored:
         return None
-    scripts = run('git', 'ls-files', '-z', '--cached', '--', ':(glob)**/build.gradle', ':(glob)**/build.gradle.kts')
-    build_dirs = {Path(name).parent / 'build' for name in scripts.split('\0') if name}
-    for name in ignored.split('\0'):
-        if not name:
-            continue
+    files = [Path(name) for name in git_files('--cached')]
+    tracked = {*files, *(folder for path in files for folder in path.parents)}
+    for name in ignored:
         path = Path(name)
         candidates = nested_inputs(path) if name.endswith('/') else (path,)
         for candidate in candidates:
-            if not generated_output(candidate, build_dirs):
+            if not generated_output(candidate, tracked):
                 return candidate
     return None
 
@@ -180,7 +192,8 @@ def clean_commit():
         return None
     ignored = ignored_project_input()
     if ignored:
-        print(f'Ignored project input prevents signing: {ignored}', file=sys.stderr)
+        # A name can contain terminal control codes. Print them escaped.
+        print(f'Ignored project input prevents signing: {str(ignored)!r}', file=sys.stderr)
         return None
     return run('git', 'rev-parse', 'HEAD').strip()
 
