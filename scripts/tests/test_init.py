@@ -54,6 +54,9 @@ class InitializerTest(unittest.TestCase):
 
     def test_preview_apply_repeat_and_reject_retarget(self):
         HOME.write_text(HOME.read_text().replace('Text(title,', 'Text("My screen",'))
+        agent_notes = '\n## App instructions\n\nKeep my project notes.\n'
+        agents = init.AGENTS.read_text().replace('# Riso Template', '# My app', 1) + agent_notes
+        init.AGENTS.write_text(agents)
         TEMPLATE_WORKFLOW.write_text(TEMPLATE_WORKFLOW.read_text() + '\n# Local workflow edit\n')
         init.SCRIPT.write_text(init.SCRIPT.read_text() + '\n# Local initializer edit\n')
         unrelated = Path('app/src/main/kotlin/Other.kt')
@@ -64,8 +67,10 @@ class InitializerTest(unittest.TestCase):
         preview = self.cli(ARGS + ['--dry-run', '--sample', 'empty'])
         self.assertIn(f'remove {TEMPLATE_WORKFLOW}', preview.splitlines())
         self.assertIn(f'edit {init.SCRIPT}', preview.splitlines())
+        self.assertIn(f'edit {init.AGENTS}', preview.splitlines())
         self.assertEqual(snapshot(), before)
         self.cli()
+        self.assertEqual(init.AGENTS.read_text(), '# My app\n\n' + agents[agents.index('## Develop and verify'):])
         moved = Path(str(HOME).replace(init.SOURCE, PACKAGE.replace('.', '/')))
         self.assertIn('My screen', moved.read_text())
         self.assertIn('package ' + PACKAGE, moved.read_text())
@@ -292,14 +297,14 @@ class InitializerTest(unittest.TestCase):
         replace = init.replace
 
         def interrupt(path, staged):
-            self.assertEqual(path, init.README)
             replace(path, staged)
-            raise SystemExit
+            if path == init.AGENTS:
+                raise SystemExit
 
         with patch.object(init, 'replace', interrupt), self.assertRaises(SystemExit):
             init.apply(init.plan(NAME, PACKAGE))
         (init.JOURNAL / 'active').unlink()
-        init.README.write_text(init.README.read_text() + '\nMy notes\n')
+        init.AGENTS.write_text(init.AGENTS.read_text() + '\nMy notes\n')
         before = snapshot()
         self.assertIn('Missing active marker', self.cli(['scripts/init-project.sh', '--rollback'], success=False))
         self.assertEqual(snapshot(), before)

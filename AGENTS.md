@@ -1,5 +1,7 @@
 # Riso Template
 
+<!-- begin template setup -->
+
 ## Set up a new app
 
 - Initialize only a checkout generated from the template. Keep the `hbmartin/Riso-Template` source checkout available for template maintenance. If `.riso.json` exists, use the existing app identity and skip initialization. If `.riso-init` exists, follow the [README recovery instructions](README.md) before retrying.
@@ -10,13 +12,16 @@
   ./scripts/init-project.sh --name "$app_name" --package "$app_package"
   ```
 
-- Follow the [development guide](docs/DEVELOPMENT.md) for JDK 21, Android SDK packages and environment setup. Use the checked-in Gradle wrapper. Run `./scripts/verify.sh --quick` after initialization and after Android code changes.
+- Run `./scripts/verify.sh --quick` after initialization.
+
+<!-- end template setup -->
 
 ## Develop and verify
 
 - Follow the existing Kotlin and Compose patterns. Hoist state to its owner, pass immutable state and action callbacks to screens, and collect observable state with lifecycle awareness. Keep user-facing strings in resources.
 - Use `RisoTheme` and let `RisoScaffold` handle insets, pane scrolling and paging. Check focus, hardware paging, large text and RTL when changing relevant UI. Favor static content and avoid polling, continuous animation and other unnecessary redraws on e-ink.
 - Preserve offline operation and app-private storage. Keep persisted DataStore keys and values compatible or migrate them. Put diagnostics and synthetic data in the debug source set.
+- Follow the [development guide](docs/DEVELOPMENT.md) for JDK 21, Android SDK packages and environment setup. Use the checked-in Gradle wrapper. Run `./scripts/verify.sh --quick` after Android code changes.
 - Match checks to the change. Run `./gradlew :app:lintDebug :app:detektMain` for static analysis and `./gradlew :app:validateDebugScreenshotTest` for preview comparisons. Review intentional screenshot changes. Use `./scripts/verify.sh` for full local verification and the [device testing guide](docs/DEVICE-TESTING.md) for checks that need a device or emulator. Report what ran and any checks that were blocked.
 
 ## Report upstream bugs automatically
