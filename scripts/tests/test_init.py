@@ -18,6 +18,7 @@ PACKAGE = 'me.example.fieldnotes'
 NAME = "L'été & Ink"
 ARGS = ['scripts/init-project.sh', '--name', NAME, '--package', PACKAGE]
 HOME = Path('app/src/main/kotlin') / init.SOURCE / 'Home.kt'
+TEMPLATE_WORKFLOW = Path('.github/workflows/template.yml')
 
 
 def snapshot():
@@ -53,12 +54,16 @@ class InitializerTest(unittest.TestCase):
 
     def test_preview_apply_repeat_and_reject_retarget(self):
         HOME.write_text(HOME.read_text().replace('Text(title,', 'Text("My screen",'))
+        TEMPLATE_WORKFLOW.write_text(TEMPLATE_WORKFLOW.read_text() + '\n# Local workflow edit\n')
+        init.SCRIPT.write_text(init.SCRIPT.read_text() + '\n# Local initializer edit\n')
         unrelated = Path('app/src/main/kotlin/Other.kt')
         unrelated.write_text('package independent.feature\n')
         Path('local.properties').write_text('sdk.dir=/custom')
         Path('notes').write_text('untouched')
         before = snapshot()
-        self.cli(ARGS + ['--dry-run', '--sample', 'empty'])
+        preview = self.cli(ARGS + ['--dry-run', '--sample', 'empty'])
+        self.assertIn(f'remove {TEMPLATE_WORKFLOW}', preview.splitlines())
+        self.assertIn(f'edit {init.SCRIPT}', preview.splitlines())
         self.assertEqual(snapshot(), before)
         self.cli()
         moved = Path(str(HOME).replace(init.SOURCE, PACKAGE.replace('.', '/')))
@@ -70,6 +75,7 @@ class InitializerTest(unittest.TestCase):
         self.assertEqual(Path('notes').read_text(), 'untouched')
         self.assertEqual(unrelated.read_text(), 'package independent.feature\n')
         self.assertEqual(Path('local.properties').read_text(), 'sdk.dir=/custom')
+        self.assertFalse(TEMPLATE_WORKFLOW.exists())
         self.assertTrue(all(not p.exists() for p in init.REMOVE))
         self.assertTrue(Path('.github/workflows/checks.yml').exists())
         after = snapshot()
@@ -164,7 +170,7 @@ class InitializerTest(unittest.TestCase):
         self.assertFalse(list(Path.cwd().glob('.riso-stage-*')))
 
     def test_no_partial_edits_on_conflict(self):
-        for path in (HOME, init.SETTINGS, init.GRADLE, next(iter(init.REMOVE)), init.STRINGS):
+        for path in (HOME, init.SETTINGS, init.GRADLE, init.STRINGS):
             original = path.read_bytes()
             path.write_text('manually edited')
             before = snapshot()
@@ -174,6 +180,16 @@ class InitializerTest(unittest.TestCase):
             path.write_bytes(original)
         HOME.unlink()
         self.cli(success=False)
+
+    def test_unknown_inventory_path_is_rejected(self):
+        path = Path('.github/workflows/extra.yml')
+        path.write_text('name: Extra workflow\n')
+        inventory = json.loads(init.INVENTORY.read_text())
+        inventory['files'][str(path)] = init.digest(path.read_bytes())
+        init.INVENTORY.write_text(json.dumps(inventory))
+        before = snapshot()
+        self.assertIn(f'Unknown managed path: {path}', self.cli(success=False))
+        self.assertEqual(snapshot(), before)
 
     def test_ambiguous_identity(self):
         for path, extra in [(init.SETTINGS, 'rootProject.name = "another"'),
@@ -223,6 +239,8 @@ class InitializerTest(unittest.TestCase):
             init.apply(init.plan(NAME, PACKAGE))
 
     def test_stub_recovers_after_cleanup_failure_and_checks_the_backup(self):
+        TEMPLATE_WORKFLOW.write_text(TEMPLATE_WORKFLOW.read_text() + '\n# Local workflow edit\n')
+        init.SCRIPT.write_text(init.SCRIPT.read_text() + '\n# Local initializer edit\n')
         before = snapshot()
         self.interrupt_before_retirement()
         rollback = ['scripts/init-project.sh', '--rollback']

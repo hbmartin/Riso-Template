@@ -25,7 +25,7 @@ STRINGS = Path('app/src/main/res/values/strings.xml')
 README = Path('README.md')
 REMOVE = {Path(name) for name in (
     '.github/workflows/template.yml', 'scripts/tests/test_init.py', 'scripts/test-template.sh',
-    'scripts/record-template.py', 'PLAN-EINK-APP-TEMPLATE.md', 'PROGRESS.md',
+    'scripts/record-template.py',
 )}
 KEYWORDS = set("""
 abstract actual annotation as assert boolean break byte by case catch char class companion const
@@ -157,19 +157,18 @@ def plan(name, package):
     inventory = safe(INVENTORY).read_bytes()
     manifest = json.loads(inventory)
     check(manifest['schema'] == 1, 'Unsupported template inventory')
-    files = {safe(Path(key)): value for key, value in manifest['files'].items()}
-    check(REMOVE | {GRADLE, SETTINGS, STRINGS, README, SCRIPT} <= files.keys(), 'Incomplete template inventory')
+    files = {safe(Path(key)) for key in manifest['files']}
+    identity_files = {GRADLE, SETTINGS, STRINGS, README}
+    retired_files = REMOVE | {SCRIPT}
+    check(identity_files | retired_files <= files, 'Incomplete template inventory')
     sources = {p for p in files if p.suffix == '.kt'}
     for extra in set(safe(Path('app/src')).rglob('*.kt')) - sources:
         check(not REFERENCE.search(str(extra)) and not REFERENCE.search(safe(extra).read_text()),
               f'Additional Kotlin file needs a package decision: {extra}')
     changes = {}
-    for path in sorted(files):
+    for path in sorted(files - retired_files):
+        check(path in identity_files or path in sources, f'Unknown managed path: {path}')
         data = safe(path).read_bytes()
-        if path in REMOVE or path == SCRIPT:
-            check(digest(data) == files[path], f'Cannot remove or replace edited file: {path}')
-            continue
-        check(path in {GRADLE, SETTINGS, STRINGS, README} or path in sources, f'Unknown managed path: {path}')
         target = safe(Path(str(path).replace(SOURCE + '/', package.replace('.', '/') + '/')))
         rendered = render(path, data.decode(), name, package, manifest)
         if target != path:
@@ -183,11 +182,9 @@ def plan(name, package):
     changes[RECORD] = (None, (json.dumps(identity, ensure_ascii=False, indent=2) + '\n').encode(), 0o644)
     for path in sorted(REMOVE):
         data = safe(path).read_bytes()
-        check(digest(data) == files[path], f'Changed during preflight: {path}')
         changes[path] = (data, None, path.stat().st_mode)
     changes[INVENTORY] = (inventory, None, INVENTORY.stat().st_mode)
     script = safe(SCRIPT).read_bytes()
-    check(digest(script) == files[SCRIPT], f'Changed during preflight: {SCRIPT}')
     changes[SCRIPT] = (script, STUB.replace(b'GENERATOR_DIGEST', digest(script).encode()), SCRIPT.stat().st_mode)
     return changes
 
