@@ -23,6 +23,11 @@ GRADLE = Path('app/build.gradle.kts')
 SETTINGS = Path('settings.gradle.kts')
 STRINGS = Path('app/src/main/res/values/strings.xml')
 README = Path('README.md')
+AGENTS = Path('AGENTS.md')
+AGENT_SETUP = re.compile(
+    r'^<!-- begin template setup -->\r?\n.*?^<!-- end template setup -->(?:\r?\n|$)(?:\r?\n)?',
+    re.M | re.S,
+)
 REMOVE = {Path(name) for name in (
     '.github/workflows/template.yml', 'scripts/tests/test_init.py', 'scripts/test-template.sh',
     'scripts/record-template.py',
@@ -132,6 +137,8 @@ def render(path, text, name, package, manifest):
         check(digest(header.encode()) == manifest['intro'], 'Edited README template introduction would be removed')
         title = re.sub(r'([\\*_\x60\[\]#!|])', r'\\\1', html.escape(name, quote=False))
         text = f'# {title}\n\nAndroid application `{package}`.\n' + text[len(header):]
+    elif path == AGENTS:
+        return AGENT_SETUP.sub('', text, count=1).encode()
     elif path.suffix == '.kt':
         if SOURCE in path.as_posix():
             expected = BASE + ''.join('.' + part for part in path.parent.as_posix().split(SOURCE, 1)[1].split('/') if part)
@@ -167,7 +174,9 @@ def plan(name, package):
               f'Additional Kotlin file needs a package decision: {extra}')
     changes = {}
     for path in sorted(files - retired_files):
-        check(path in identity_files or path in sources, f'Unknown managed path: {path}')
+        check(path in identity_files or path in sources or path == AGENTS, f'Unknown managed path: {path}')
+        if path == AGENTS and not path.exists():
+            continue
         data = safe(path).read_bytes()
         target = safe(Path(str(path).replace(SOURCE + '/', package.replace('.', '/') + '/')))
         rendered = render(path, data.decode(), name, package, manifest)
