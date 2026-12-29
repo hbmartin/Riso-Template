@@ -70,7 +70,8 @@ class InitializerTest(unittest.TestCase):
         self.assertIn(f'edit {init.AGENTS}', preview.splitlines())
         self.assertEqual(snapshot(), before)
         self.cli()
-        self.assertEqual(init.AGENTS.read_text(), '# My app\n\n' + agents[agents.index('## Develop and verify'):])
+        expected_agents = '# My app\n\n' + agents.split('<!-- end template setup -->\n\n', 1)[1]
+        self.assertEqual(init.AGENTS.read_text(), expected_agents)
         moved = Path(str(HOME).replace(init.SOURCE, PACKAGE.replace('.', '/')))
         self.assertIn('My screen', moved.read_text())
         self.assertIn('package ' + PACKAGE, moved.read_text())

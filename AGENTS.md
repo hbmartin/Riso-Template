@@ -16,6 +16,18 @@
 
 <!-- end template setup -->
 
+## Understand the feature
+
+Interview the user before implementing a new feature or a meaningful change to how the app works. Ask one focused product question at a time and wait for their answer. Build on what they already told you. Find out who will use the feature, what they want to accomplish, what should happen as they use it, and how they will know it works. Focus on choices that affect the user's experience.
+
+Use plain language and handle implementation decisions yourself. Ask technical questions only when the user has indicated both that they want to discuss the implementation and that they have the technical background to do so. Summarize the agreed behavior before coding.
+
+## Check for dependency updates
+
+At the start of every substantial task, check for newer published versions of Riso Compose, Detekt, and hbmartin's Detekt rules. Compare the `riso`, `detekt`, and `hbmartinRules` pins in `gradle/libs.versions.toml` with upstream releases. Check the relevant prerelease track when a prerelease is pinned. [Riso Compose releases](https://github.com/hbmartin/Riso-Compose/releases), [Detekt releases](https://github.com/detekt/detekt/releases), [hbmartin's Detekt rules releases](https://github.com/hbmartin/hbmartin-detekt-rules/releases).
+
+Use `./gradlew dependencyUpdates` when you need to confirm what Gradle can resolve. The task filters some prereleases, so use upstream release notes to check those versions. Report newer versions, compatibility details that affect the task, and any check you could not complete. Update the pins when dependency upgrades are part of the task.
+
 ## Develop and verify
 
 - Follow the existing Kotlin and Compose patterns. Hoist state to its owner, pass immutable state and action callbacks to screens, and collect observable state with lifecycle awareness. Keep user-facing strings in resources.
