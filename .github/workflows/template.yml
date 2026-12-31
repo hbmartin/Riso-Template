@@ -9,6 +9,8 @@ permissions:
   contents: read
 jobs:
   generate:
+    # GitHub copies this file into new apps and runs it before they can be initialized.
+    if: github.repository == 'hbmartin/Riso-Template'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
