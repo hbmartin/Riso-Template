@@ -191,7 +191,11 @@ def plan(name, package):
     check(not safe(RECORD).exists(), 'Existing initialization record')
     changes[RECORD] = (None, (json.dumps(identity, ensure_ascii=False, indent=2) + '\n').encode(), 0o644)
     for path in sorted(REMOVE):
+        if path == CHANGELOG and not path.exists():
+            continue
         data = safe(path).read_bytes()
+        check(path != CHANGELOG or digest(data) == manifest['files'][str(path)],
+              f'Edited {path} would be removed. Rename it, then rename it back after initialization')
         changes[path] = (data, None, path.stat().st_mode)
     changes[INVENTORY] = (inventory, None, INVENTORY.stat().st_mode)
     script = safe(SCRIPT).read_bytes()

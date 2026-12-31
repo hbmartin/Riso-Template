@@ -12,7 +12,7 @@ xargs sdkmanager < config/android-sdk-packages.txt
 ./scripts/verify.sh --quick
 ```
 
-On an x86-64 Linux machine without an SDK, such as a cloud container, install JDK 21 and run the setup script instead. It downloads the command-line tools and the listed packages to `ANDROID_HOME`, or to `~/Android/Sdk` if that is unset, and sets `sdk.dir` in `local.properties` when needed. Review the [SDK licenses](https://developer.android.com/studio/terms) before accepting them.
+On an x86-64 Linux machine without an SDK, such as a cloud container, install JDK 21 and run the setup script instead. It downloads the command-line tools and the listed packages to `ANDROID_HOME` or the older `ANDROID_SDK_ROOT`, or to `~/Android/Sdk` if neither is set, and sets `sdk.dir` in `local.properties` when needed. Review the [SDK licenses](https://developer.android.com/studio/terms) before accepting them.
 
 ```sh
 ./scripts/setup-machine.sh --accept-licenses

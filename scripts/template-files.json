@@ -20,10 +20,10 @@
     "app/src/release/kotlin/me/haroldmartin/einkapp/diagnostics/Diagnostics.kt": "3fc0e916714895b512864d324fc4b29bcc7a3a7ac7301440d75ad40fdeb40253",
     "app/src/screenshotTest/kotlin/preview/Screens.kt": "36d86e3c5bb178314b075c88d35f928e182236ed4fad77cdb591269d8ec731f9",
     "app/src/test/kotlin/me/haroldmartin/einkapp/AppTest.kt": "6314ee5bdc596b2d4a5a0f8301e2db2921fa19062b626a165e5461f584c98e7e",
-    "scripts/init_project.py": "d5ff710e59956d9bb110a15e8e4c8a40db7ef092d1ddcff03f29b06791e9103b",
+    "scripts/init_project.py": "cf2a981dd50e87a476155dad118472371e3e9b3e32f24f035f1857881b62ba75",
     "scripts/record-template.py": "8a40c92ad439090caeac18f059754cea08c48d879c70077cf6cf60b51b4a8999",
     "scripts/test-template.sh": "62579c8525816d36975aec0faabd710a16c88686251ec5127421d9b9ef2b71ab",
-    "scripts/tests/test_init.py": "6cc91d1cedf6cea30e7c34aae394eb6361289b4e2a7b3a96ecf9ed211a85a64f",
+    "scripts/tests/test_init.py": "35bb9b0f789672146adb06fc9389ab97fae505df8bf22099252b77ac10339af7",
     "settings.gradle.kts": "dc56bb071cc1fdf6121c3b0a33e1a2de68ddbb91c7e31dea69a8918951b971b7"
   }
 }

@@ -11,14 +11,16 @@ fail() {
     exit 1
 }
 
-sdk=${ANDROID_HOME:-$HOME/Android/Sdk}
-from_environment=${ANDROID_HOME:+1}
+# Look in the same variables, in the same order, as scripts/android.py.
+variable=ANDROID_HOME
+[[ ${ANDROID_HOME:-} ]] || variable=ANDROID_SDK_ROOT
+configured=${!variable:-}
+sdk=${configured:-$HOME/Android/Sdk}
 accept=
 while (($#)); do
     case $1 in
         --sdk)
             sdk=${2:?Give --sdk a directory}
-            from_environment=
             shift
             ;;
         --accept-licenses) accept=1 ;;
@@ -60,13 +62,13 @@ for package in "${packages[@]}"; do
 done
 
 echo "Installed ${packages[*]} in $sdk."
-if [[ ! $from_environment ]]; then
+if [[ ! $configured -ef $sdk ]]; then
     if [[ -e local.properties ]]; then
         echo 'local.properties already exists. Check that its sdk.dir is this directory.'
     else
         printf 'sdk.dir=%s\n' "$sdk" > local.properties
         echo 'Set sdk.dir in local.properties.'
     fi
-    [[ ${ANDROID_HOME:-$sdk} == "$sdk" ]] || echo "ANDROID_HOME is $ANDROID_HOME. Unset it or point it here before building."
+    [[ ! $configured ]] || echo "$variable is $configured. Unset it or point it here before building."
 fi
 echo 'Next, run ./scripts/verify.sh --quick. If Maven Central answers HTTP 429, see docs/DEVELOPMENT.md.'
