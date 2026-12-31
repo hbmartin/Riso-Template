@@ -691,6 +691,8 @@ style:
         value: 'kotlin.io.print'
       - reason: 'println does not allow you to configure the output stream. Use a logger instead.'
         value: 'kotlin.io.println'
+      - reason: 'A fixed wait is slow and can still be too short. Wait for the condition, for example with waitUntil in a Compose test.'
+        value: 'java.lang.Thread.sleep'
       - reason: 'using `BigDecimal(Double)` can result in unexpected floating point precision behavior. Use `BigDecimal.valueOf(Double)` or `String.toBigDecimalOrNull()` instead.'
         value: 'java.math.BigDecimal.<init>(kotlin.Double)'
       - reason: 'using `BigDecimal(String)` can result in a `NumberFormatException`. Use `String.toBigDecimalOrNull()`'
@@ -851,6 +853,7 @@ style:
     aliases: ['unused']
   UnusedPrivateFunction:
     active: true
+    ignoreAnnotated: ['PreviewTest']
     aliases: ['unused']
     allowedNames: ''
   UnusedPrivateProperty:
@@ -1277,6 +1280,7 @@ HbmartinRuleSet:
     active: true
   AvoidMutableCollections:
     active: true
+    excludes: ['**/test/**', '**/androidTest/**']
     allowPrivateAndLocal: false
   AvoidToIntOrThrowingConversions:
     active: true
@@ -1296,6 +1300,7 @@ HbmartinRuleSet:
       - 'toBooleanStrict'
   AvoidVarsExceptWithDelegate:
     active: true
+    excludes: ['**/test/**', '**/androidTest/**']
     allowedDelegates:
       - 'remember\w*'
       - 'mutableState\w*'

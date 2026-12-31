@@ -2,17 +2,17 @@ package me.haroldmartin.einkapp
 
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isOff
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -39,7 +39,9 @@ class RestartTest {
         ui.onNodeWithText("Ink").performScrollTo().performClick()
         ui.waitUntil(10_000) { ui.onAllNodes(hasText("Ink") and isSelected()).fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithText("Hardware paging").performScrollTo().assertIsOn().performClick()
-        ui.waitUntil(10_000) { ui.onAllNodes(hasText("Hardware paging") and isOff()).fetchSemanticsNodes().isNotEmpty() }
+        ui.waitUntil(10_000) {
+            ui.onAllNodes(hasText("Hardware paging") and isOff()).fetchSemanticsNodes().isNotEmpty()
+        }
         ui.activityRule.scenario.recreate()
         ui.waitUntil(10_000) { ui.onAllNodes(hasText("Ink")).fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithText("Ink").assertIsSelected()

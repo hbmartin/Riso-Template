@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION": "AndroidX protects receivers registered while the app runs. Only this app can hold it."
+  },
+  "exported": {
+    ".MainActivity": {
+      "open": "The launcher starts the app here."
+    },
+    "androidx.profileinstaller.ProfileInstallReceiver": {
+      "permission": "android.permission.DUMP",
+      "reason": "AndroidX installs the baseline profile. Only the system and adb hold this permission."
+    }
+  }
+}

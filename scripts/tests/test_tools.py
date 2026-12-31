@@ -2,6 +2,7 @@ import errno
 import io
 import json
 import os
+import re
 import subprocess
 from contextlib import contextmanager, redirect_stderr
 from pathlib import Path
@@ -42,6 +43,70 @@ def tagged_checkout(*tracked):
         subprocess.run([*git, 'commit', '-q', '--no-gpg-sign', '-m', 'fixture'], cwd=root, check=True)
         subprocess.run([*git, 'tag', '--no-sign', 'v1.0'], cwd=root, check=True)
         yield root
+
+
+class ReleasePolicyTest(unittest.TestCase):
+    """Check policies against aapt2's dump of a release with one component of each kind."""
+    xml = (TESTS / 'manifest.txt').read_text()
+    used = {'android.permission.POST_NOTIFICATIONS', 'org.notes.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'}
+    dump = {'permission': 'android.permission.DUMP', 'reason': 'Only the system holds it.'}
+
+    def setUp(self):
+        self.permissions = {'android.permission.POST_NOTIFICATIONS': 'Shows reminders.',
+                            '${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION': 'AndroidX adds it.'}
+        self.exported = {name: {'open': 'Another app starts it.'}
+                         for name in ('.MainActivity', '.Shortcut', '.Reminders', '.Maybe', '.Notes')}
+        self.exported |= {'.Guarded': self.dump, 'androidx.profileinstaller.ProfileInstallReceiver': self.dump}
+
+    def check(self, failure=None):
+        policy = {'permissions': self.permissions, 'exported': self.exported}
+        if failure is None:
+            android.check_policy('org.notes', 'org.notes', self.used, self.xml, policy)
+            return
+        with self.assertRaisesRegex(ValueError, failure) as raised:
+            android.check_policy('org.notes', 'org.notes', self.used, self.xml, policy)
+        self.assertIn(android.POLICY, str(raised.exception))
+
+    def test_listed_components_and_permissions_pass(self):
+        self.check()
+
+    def test_each_reachable_component_must_be_listed(self):
+        # .Maybe exports itself through a resource, which could be true.
+        for name, kind in [('.Shortcut', 'activity-alias'), ('.Reminders', 'receiver'), ('.Maybe', 'service'),
+                           ('.Notes', 'provider')]:
+            entry = self.exported.pop(name)
+            self.check(f'reach the {kind} org.notes{name}. Set android:exported="false"')
+            self.exported[name] = entry
+
+    def test_promised_permission_must_protect_the_component(self):
+        self.exported['.Reminders'] = self.dump
+        self.check('receiver org.notes.Reminders needs android:permission="android.permission.DUMP"')
+        self.exported['.Reminders'] = {'open': 'Another app starts it.'}
+        self.exported['.Guarded'] = self.dump | {'permission': 'org.notes.OTHER'}
+        self.check('receiver org.notes.Guarded needs android:permission="org.notes.OTHER"')
+
+    def test_provider_with_one_open_side_is_not_protected(self):
+        self.exported['.Notes'] = self.dump
+        self.check('provider org.notes.Notes needs')
+
+    def test_entries_need_a_reason(self):
+        for entry in ({}, {'open': ' '}, {'permission': 'android.permission.DUMP'}, self.dump | {'open': 'Both'}, 'open'):
+            self.exported['.Guarded'] = entry
+            self.check('Describe org.notes.Guarded')
+        self.exported['.Guarded'] = self.dump
+        self.permissions['android.permission.POST_NOTIFICATIONS'] = ''
+        self.check('Give a reason for android.permission.POST_NOTIFICATIONS')
+
+    def test_permissions_must_be_listed(self):
+        del self.permissions['android.permission.POST_NOTIFICATIONS']
+        self.check('Unexpected permissions.*POST_NOTIFICATIONS')
+
+    def test_unused_entries_must_go(self):
+        self.permissions['android.permission.INTERNET'] = 'Syncs notes.'
+        self.check('no longer uses.*INTERNET')
+        del self.permissions['android.permission.INTERNET']
+        self.exported['.Closed'] = {'open': 'Another app starts it.'}
+        self.check('no longer reach.*org.notes.Closed')
 
 
 class ToolsTest(unittest.TestCase):
@@ -249,6 +314,12 @@ class ToolsTest(unittest.TestCase):
                 self.assertIsNone(android.clean_commit())
             self.assertIn('.riso-init/', log.getvalue())
 
+    def test_sdk_packages_match_the_build(self):
+        config = (android.ROOT / 'app/build.gradle.kts').read_text()
+        api = re.search(r'\brelease\((\d+)\)', config)[1]
+        minor = re.search(r'\bminorApiLevel = (\d+)', config)
+        self.assertEqual(android.package('platforms'), f'platforms;android-{api}' + (f'.{minor[1]}' if minor else ''))
+
     def test_gradle_coordinates_with_inline_comments(self):
         config = '''namespace = "org.notes" // Keep this comment
 applicationId =
@@ -281,7 +352,7 @@ versionName = "1.1" // Release tag
                     android.main()
             return calls
 
-        style = (':app:detektDebug',)
+        style = (':app:detektDebug', ':app:detektDebugUnitTest')
         self.assertEqual(quick(), [style, (':app:testDebugUnitTest', ':app:assembleDebug')])
         self.assertEqual(quick(style), [style])
 

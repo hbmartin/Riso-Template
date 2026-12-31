@@ -52,6 +52,12 @@ class InitializerTest(unittest.TestCase):
         for key, expected in inventory['files'].items():
             self.assertEqual(init.digest(Path(key).read_bytes()), expected, key)
 
+    def test_apps_record_the_newest_version_without_the_changelog(self):
+        newest = next(line for line in init.CHANGELOG.read_text().splitlines() if line.startswith('## '))
+        self.cli()
+        self.assertEqual('## ' + json.loads(init.RECORD.read_text())['template'], newest)
+        self.assertFalse(init.CHANGELOG.exists())
+
     def test_preview_apply_repeat_and_reject_retarget(self):
         HOME.write_text(HOME.read_text().replace('Text(title,', 'Text("My screen",'))
         agent_notes = '\n## App instructions\n\nKeep my project notes.\n'

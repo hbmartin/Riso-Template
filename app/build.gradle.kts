@@ -11,6 +11,12 @@ android {
     experimentalProperties["android.experimental.enableScreenshotTest"] = true
     lint.warningsAsErrors = true
     testOptions.unitTests.isIncludeAndroidResources = true
+    testOptions.unitTests.all { test ->
+        // Robolectric downloads its Android runtime outside Gradle's repositories.
+        providers.gradleProperty("mavenCentralMirror").orNull?.let { mirror ->
+            test.systemProperty("robolectric.dependency.repo.url", mirror)
+        }
+    }
     namespace = "me.haroldmartin.einkapp"
     // Compose 1.13.1's AARs require compileSdk 37.1 or later.
     compileSdk {
