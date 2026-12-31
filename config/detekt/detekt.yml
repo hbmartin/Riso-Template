@@ -1259,6 +1259,8 @@ Compose:
     active: true
 
 HbmartinRuleSet:
+  AvoidEnumValueOf:
+    active: true
   AvoidFirstOrLastOnList:
     active: true
     methods:
@@ -1273,6 +1275,8 @@ HbmartinRuleSet:
       - 'maxBy'
       - 'minBy'
   AvoidGlobalScope:
+    active: true
+  AvoidMapGetValue:
     active: true
   AvoidMutableCollections:
     active: true
@@ -1303,24 +1307,38 @@ HbmartinRuleSet:
   MutableTypeShouldBePrivate:
     active: true
     allowedTypes: []
+  NoCallableReferenceToJavaClass:
+    active: true
   NoCallbacksInFunctions:
     active: true
     ignoreAnnotated: ['Composable']
     allowExtensions: true
     allowReceivers: true
     allowInline: false
+  NoClickableAfterClearSemantics:
+    active: true
   NoDeferredResultInPublicApi:
+    active: true
+  NoDuplicateKeysInMapOf:
+    active: true
+  NoImplicitOffsetForLocalDateTime:
     active: true
   NoLateinitVar:
     active: true
     allowedAnnotations: []
     excludes: ['**/AppContainer.kt']
+  NoMissingRememberKeys:
+    active: true
   NoNotNullOperator:
     active: true
   NoRunBlocking:
     active: true
     excludes: ['**/test/**', '**/androidTest/**']
+  NoThrowOnlyOverride:
+    active: true
   NoUncheckedIndexing:
+    active: true
+  NoUnownedCoroutineScope:
     active: true
   NoVarsInConstructor:
     active: true
