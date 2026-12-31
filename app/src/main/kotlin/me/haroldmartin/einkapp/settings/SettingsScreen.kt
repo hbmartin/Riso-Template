@@ -35,7 +35,7 @@ internal fun SettingsScreen(
         RisoRadioGroup(
             options = ThemeChoice.entries,
             selected = settings.theme,
-            onSelectionChange = { choice -> onUpdate { it.copy(theme = choice) } },
+            onSelectionChange = { choice -> onUpdate(SettingsEdit.Theme(choice)) },
             enabled = isEnabled,
         ) { choice ->
             val label = when (choice) {
@@ -47,7 +47,7 @@ internal fun SettingsScreen(
         }
         RisoSwitchRow(
             checked = settings.isHardwarePagingEnabled,
-            onCheckedChange = { checked -> onUpdate { it.copy(isHardwarePagingEnabled = checked) } },
+            onCheckedChange = { checked -> onUpdate(SettingsEdit.HardwarePaging(checked)) },
             enabled = isEnabled,
         ) { Text(stringResource(R.string.hardware_paging)) }
         Text(stringResource(R.string.paging_hint), style = RisoTheme.typography.supporting)
