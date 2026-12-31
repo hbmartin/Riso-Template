@@ -999,12 +999,9 @@ ktlint:
   KdocWrapping:
     active: true
     indentSize: 4
+  # Detekt's MaxLineLength in the style rule set already reports these lines.
   MaximumLineLength:
-    active: true
-    aliases: ['MaxLineLength']
-    # maxLineLength: If the 'code_style' ruleset property is set to 'android', the default is '100', otherwise '120'.
-    ignoreBackTickedIdentifier: false
-    excludes: ['**/Patterns.kt']
+    active: false
   MixedConditionOperators:
     active: false
   ModifierListSpacing:

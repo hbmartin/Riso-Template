@@ -263,6 +263,28 @@ versionName = "1.1" // Release tag
             with self.assertRaisesRegex(ValueError, 'applicationId'):
                 android.coordinates()
 
+    def test_quick_check_reports_style_before_running_tests(self):
+        def quick(*failures):
+            calls = []
+
+            def build(*tasks):
+                calls.append(tasks)
+                if tasks in failures:
+                    raise android.CommandFailed(1, '')
+
+            with patch.object(sys, 'argv', ['android.py', 'verify', '--quick']), \
+                    patch.object(android, 'check_tools'), patch.object(android, 'gradle', build):
+                if failures:
+                    with self.assertRaises(SystemExit):
+                        android.main()
+                else:
+                    android.main()
+            return calls
+
+        style = (':app:detektDebug',)
+        self.assertEqual(quick(), [style, (':app:testDebugUnitTest', ':app:assembleDebug')])
+        self.assertEqual(quick(style), [style])
+
     def test_atomic_recovery_updates_preserve_the_previous_record(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'sandbox-install.json'
