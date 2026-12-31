@@ -4,12 +4,24 @@ Open the repository root in Android Studio. Choose JDK 21 for Gradle in the IDE 
 
 ## Prepare a machine
 
-Install the Android SDK command-line tools through SDK Manager. Set `ANDROID_HOME` to the SDK directory and put `platform-tools` and `cmdline-tools/latest/bin` on `PATH`. Accept the SDK licenses for this installation. Install the build packages through SDK Manager or run
+Install the Android SDK command-line tools through SDK Manager. Set `ANDROID_HOME` to the SDK directory and put `platform-tools` and `cmdline-tools/latest/bin` on `PATH`. Accept the SDK licenses for this installation. Install the packages listed in `config/android-sdk-packages.txt` through SDK Manager or run
 
 ```sh
-sdkmanager "platforms;android-37.1" "build-tools;37.0.0" "platform-tools"
+xargs sdkmanager < config/android-sdk-packages.txt
 ./gradlew --version
 ./scripts/verify.sh --quick
+```
+
+On an x86-64 Linux machine without an SDK, such as a cloud container, install JDK 21 and run the setup script instead. It downloads the command-line tools and the listed packages to `ANDROID_HOME` or the older `ANDROID_SDK_ROOT`, or to `~/Android/Sdk` if neither is set, and sets `sdk.dir` in `local.properties` when needed. Review the [SDK licenses](https://developer.android.com/studio/terms) before accepting them.
+
+```sh
+./scripts/setup-machine.sh --accept-licenses
+```
+
+Maven Central limits busy networks with HTTP 429, and shared cloud machines often hit that. Gradle waits and tries up to five times. If builds still fail, point Gradle and Robolectric at a mirror for this shell. Mirrors can lack versions published in the last few days, so Gradle still asks Maven Central for those. Run the build again if one is refused. Gradle keeps what it has already downloaded.
+
+```sh
+export ORG_GRADLE_PROJECT_mavenCentralMirror=https://maven-central.storage-download.googleapis.com/maven2
 ```
 
 The minimum device API is 29. The target is 37. The compiler needs the 37.1 platform. A local `sdk.dir` in `local.properties` also works. The helpers use Bash and Python 3.10+ with the standard library. On a machine with an unavailable Gradle cache, set `GRADLE_USER_HOME` to a writable directory before building. The first build needs the network for Gradle, Maven artifacts and Robolectric's Android runtime. Runtime functionality is offline.
@@ -21,7 +33,18 @@ The minimum device API is 29. The target is 37. The compiler needs the 37.1 plat
 3. Update the Home preview and review its screenshot. Keep the Settings route accessible and add a host test for your new behavior. Use the [device checklist](DEVICE-TESTING.md) to check large text and small windows.
 4. Edit `app/src/main/res/drawable/press.xml` to replace the black foreground vector. The adaptive icon at `res/mipmap-anydpi/ic_launcher.xml` uses the same silhouette for its monochrome mask. Check a small icon on light, dark and themed launchers, including circular crops. Review `res/values/strings.xml`, application ID, license and privacy policy before distribution.
 
-### Where behavior lives
+## Open the app from a widget, notification or other app
+
+Widgets, notifications, shortcuts and other apps start `MainActivity` with an intent. Broadcasts can wake the app without showing a screen.
+
+- **Wait for the data.** An intent can arrive before the app has loaded what it refers to. Read it in `onNewIntent`, and in `onCreate` only when `savedInstanceState` is null. Keep the request in saved state, apply it once loading finishes and then clear it. Otherwise rotation loses the request or repeats it.
+- **Check every value.** `MainActivity` is exported, so any app can send it an intent. Turn extras and URIs into a small type of your own, check their ranges and ignore anything that does not fit.
+- **Keep other components closed.** Set `android:exported="false"` on receivers, services and providers. Broadcasts from Android itself still arrive, including boot and widget updates. Broadcasts from other apps do not, and that includes preinstalled ones such as the calendar provider. If another app has to reach a component, protect it with a permission.
+- **Record it.** The release check rejects any permission or exported component missing from `config/release-policy.json`. Add the permission that protects the component and a `reason`, or say under `open` why any app may use it. Do not change the check in `scripts/android.py` to make it pass.
+
+Add a host test for a request that arrives before loading finishes, one that survives recreation and one with invalid values.
+
+## Where behavior lives
 
 - `MainActivity` enables edge-to-edge drawing, collects lifecycle-aware state and sets the window surface and bar contrast. The OS launch window follows the system theme. An explicit Paper or Ink override takes effect when local preferences load, so the launch window may briefly differ on a cold start.
 - `App` restores the Settings route and handles Back. Theme defaults to System. Paper and Ink force the light and dark Riso palettes. The initial loading surface is blank.
@@ -33,15 +56,15 @@ The minimum device API is 29. The target is 37. The compiler needs the 37.1 plat
 
 | Purpose | Command |
 | --- | --- |
-| Fix formatting | `./gradlew :app:detektDebug --auto-correct` |
+| Fix formatting | `./gradlew :app:detektDebug --auto-correct :app:detektDebugUnitTest --auto-correct` |
 | Check style, compile and test on the host | `./scripts/verify.sh --quick` |
 | Host UI tests only | `./gradlew :app:testDebugUnitTest` |
-| Lint and Detekt | `./gradlew :app:lintDebug :app:detektMain` |
+| Lint and Detekt | `./gradlew :app:lintDebug :app:detektMain :app:detektDebugUnitTest` |
 | Compare preview images | `./gradlew :app:validateDebugScreenshotTest` |
 | Complete local verification | `./scripts/verify.sh` |
 | Inspect the unsigned release | `./scripts/check-release.sh` |
 
-The quick check runs Detekt on the debug sources first and stops there if it finds a problem. Auto-correct edits source files. It fixes import order, indentation and spacing and leaves findings that need a decision. Full verification includes the quick tasks, Python script tests, static analysis, screenshot comparison, instrumentation compilation and release inspection. It never selects a connected device. Reports are under `app/build/reports/` and `build/reports/`. Host UI tests use Robolectric at API 35. The device workflow runs the restart check separately.
+The quick check runs Detekt on the debug sources and unit tests first and stops there if it finds a problem. The full check adds the release sources, device tests and previews. Auto-correct edits source files. It fixes import order, indentation and spacing and leaves findings that need a decision. Full verification includes the quick tasks, Python script tests, static analysis, screenshot comparison, instrumentation compilation and release inspection. It never selects a connected device. Reports are under `app/build/reports/` and `build/reports/`. Host UI tests use Robolectric at API 35. The device workflow runs the restart check separately.
 
 CI also tests two Semgrep rules for Android command-line tool paths and atomic sandbox recovery writes. To run the same checks locally with Semgrep 1.190.0, use
 
@@ -57,6 +80,6 @@ Previews in `app/src/screenshotTest/kotlin/preview/Screens.kt` fix the title, si
 
 Git ignores `build/` and `output/` across modules and keeps those names available in source packages. If a module itself is named `output` or `build`, add an exception for its exact directory at the end of the root `.gitignore`. For example, `!/features/output/` tracks that module while its generated `build/` and `output/` folders stay ignored.
 
-Keep `.riso.json` as a record of the original identity. Adopt future template improvements as reviewed patches. The project builds independently. Compare Gradle wrapper checksums, `gradle/libs.versions.toml`, SDK versions in CI and scripts, Riso behavior, settings migrations and release checks when upgrading. Use the published Riso dependency. Review `config/detekt/detekt.yml` and `app/lint.xml` before accepting rule changes. Lint skips `GradleDependency` and `AndroidGradlePluginVersion` so newer library, Gradle and Android Gradle Plugin releases remain advisory. Other enabled lint warnings still fail verification.
+Keep `.riso.json` as a record of the original identity and template version. The [template's changelog](https://github.com/hbmartin/Riso-Template/blob/main/CHANGELOG.md) lists what changed since. Adopt future template improvements as reviewed patches. The project builds independently. Compare Gradle wrapper checksums, `gradle/libs.versions.toml`, SDK versions in CI and scripts, Riso behavior, settings migrations and release checks when upgrading. Use the published Riso dependency. Review `config/detekt/detekt.yml` and `app/lint.xml` before accepting rule changes. Lint skips `GradleDependency` and `AndroidGradlePluginVersion` so newer library, Gradle and Android Gradle Plugin releases remain advisory. Other enabled lint warnings still fail verification.
 
 GitHub Actions runs host verification and disposable emulator tests. Dependabot checks Gradle dependencies and action pins weekly. Review grouped updates, inspect screenshot diffs, then exercise the supported API endpoints and an in-place update before [publishing](RELEASING.md).

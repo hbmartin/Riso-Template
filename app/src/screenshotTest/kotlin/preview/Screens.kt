@@ -35,7 +35,7 @@ private fun Welcome() {
 private fun Preferences() {
     RisoTheme(colors = RisoThemeDefaults.darkColors) {
         RisoScaffold(primaryPane = {
-            SettingsScreen(SettingsState(status = Status.Ready), {}, {}, {})
+            SettingsScreen(state = SettingsState(status = Status.Ready), onUpdate = {}, onRetry = {}, onBack = {})
         })
     }
 }

@@ -1,6 +1,7 @@
 """Host checks shared by the template and initialized applications."""
 import argparse
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -11,6 +12,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 REPORTS = ROOT / 'build/reports'
 APKS = ROOT / 'app/build/outputs/apk'
+POLICY = 'config/release-policy.json'
+# CI and scripts/setup-machine.sh install the same packages.
+PACKAGES = (ROOT / 'config/android-sdk-packages.txt').read_text().split()
 
 
 def require(condition, message):
@@ -54,17 +58,27 @@ def sdk():
     return Path(home)
 
 
-def tool(name):
-    path = sdk() / ('platform-tools' if name == 'adb' else 'build-tools/37.0.0') / name
-    require(path.is_file(), f'Missing {path}. Install platform-tools and build-tools;37.0.0 in SDK Manager.')
+def package(kind):
+    matches = [name for name in PACKAGES if name.split(';')[0] == kind]
+    require(len(matches) == 1, f'List one {kind} package in config/android-sdk-packages.txt')
+    return matches[0]
+
+
+def installed(kind, name):
+    path = sdk() / package(kind).replace(';', '/') / name
+    require(path.is_file(), f'Missing {path}. Install {package(kind)} in SDK Manager.')
     return str(path)
+
+
+def tool(name):
+    return installed('platform-tools' if name == 'adb' else 'build-tools', name)
 
 
 def check_tools():
     java = Path(os.environ['JAVA_HOME']) / 'bin/java' if os.getenv('JAVA_HOME') else 'java'
     require(re.search(r'version "21[."]', run(java, '-version', merge_stderr=True)),
             'Set JAVA_HOME and PATH to JDK 21.')
-    require((sdk() / 'platforms/android-37.1/android.jar').is_file(), 'Install platforms;android-37.1 in SDK Manager.')
+    installed('platforms', 'android.jar')
     tool('aapt2')
 
 
@@ -95,6 +109,52 @@ def inspect(apk, expected):
     return badging, xml
 
 
+def exported_components(xml):
+    """Map each component other apps can reach to its kind and the permissions that protect it."""
+    def value(element, name):
+        match = re.search(r'^\s*A: \S*/res/android:' + name + r'\(\w+\)=(?:"([^"]*)"|(\S+))', element, re.M)
+        return match and (match[1] or match[2])
+    found = {}
+    for element in re.split(r'^\s*E: ', xml, flags=re.M):
+        kind = element.split(maxsplit=1)[0]
+        # A resource reference can turn out true, so only a literal false counts as closed.
+        if (kind in {'activity', 'activity-alias', 'service', 'receiver', 'provider'}
+                and value(element, 'exported') not in {None, 'false'}):
+            whole = value(element, 'permission')
+            sides = ('readPermission', 'writePermission') if kind == 'provider' else ()
+            found[value(element, 'name')] = kind, {value(element, side) or whole for side in sides} or {whole}
+    return found
+
+
+def check_policy(app, namespace, permissions, xml, policy):
+    require(isinstance(policy, dict) and set(policy) == {'permissions', 'exported'}
+            and all(isinstance(part, dict) for part in policy.values()), f'{POLICY} needs "permissions" and "exported"')
+    allowed = {name.replace('${applicationId}', app): why for name, why in policy['permissions'].items()}
+    for name, why in allowed.items():
+        require(isinstance(why, str) and why.strip(), f'Give a reason for {name} in {POLICY}')
+    unexpected = permissions - set(allowed)
+    require(not unexpected, f'Unexpected permissions: {sorted(unexpected)}. '
+            f'Remove them, or add each one to {POLICY} with the reason the app needs it.')
+    unused = set(allowed) - permissions
+    require(not unused, f'The release no longer uses {sorted(unused)}. Remove it from {POLICY}.')
+
+    exported = exported_components(xml)
+    entries = {namespace + name if name.startswith('.') else name: entry for name, entry in policy['exported'].items()}
+    for name, (kind, protection) in exported.items():
+        require(name in entries, f'Other apps can reach the {kind} {name}. Set android:exported="false" unless one has to. '
+                'Broadcasts from Android itself still arrive. '
+                f'Otherwise add it to {POLICY} with its permission or the reason it is open.')
+        entry = entries[name]
+        require(isinstance(entry, dict) and set(entry) in ({'permission', 'reason'}, {'open'})
+                and all(isinstance(text, str) and text.strip() for text in entry.values()),
+                f'Describe {name} in {POLICY} with "permission" and "reason", or with "open"')
+        permission = entry.get('permission')
+        require(not permission or protection == {permission},
+                f'The {kind} {name} needs android:permission="{permission}", as {POLICY} says')
+    unused = set(entries) - set(exported)
+    require(not unused, f'Other apps can no longer reach {sorted(unused)}. Remove it from {POLICY}.')
+
+
 def inspect_release(apk, graph):
     app, namespace, version, code = coordinates()
     badging, xml = inspect(apk, app)
@@ -102,19 +162,8 @@ def inspect_release(apk, graph):
     require(f"launchable-activity: name='{namespace}.MainActivity'" in badging, 'Wrong launcher')
     require('application-debuggable' not in badging and 'android:debuggable' not in xml, 'Debuggable APK')
     require(re.search(r'android:allowBackup[^=]*=(?:\(type 0x12\))?(?:0x0|false)\b', xml), 'Backup policy changed')
-    exported = re.findall(r'android:exported[^=]*=(?:\(type 0x12\))?(?:0xffffffff|true)\b', xml)
-    # ProfileInstaller is AndroidX's permission-protected baseline profile receiver.
-    allowed = [namespace + '.MainActivity']
-    for component in re.split(r'\bE: ', xml):
-        if 'android:exported' in component and re.search(r'android:exported[^=]*=(?:0xffffffff|true)', component):
-            if 'androidx.profileinstaller.ProfileInstallReceiver"' in component and 'android.permission.DUMP"' in component:
-                allowed.append('androidx.profileinstaller.ProfileInstallReceiver')
-            else:
-                require(f'="{namespace}.MainActivity"' in component, 'Unexpected exported component')
-    require(len(exported) == len(allowed), 'Unexpected exported component')
     permissions = set(re.findall(r"uses-permission[^:]*: name='([^']+)'", badging))
-    unexpected = permissions - {app + '.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'}
-    require(not unexpected, f'Unexpected permissions: {unexpected}')
+    check_policy(app, namespace, permissions, xml, json.loads((ROOT / POLICY).read_text()))
     require('FAILED' not in graph and 'releaseRuntimeClasspath' in graph, 'Unresolved release dependencies')
     for denied in ('com.google.android.gms:', 'com.google.firebase:', 'com.google.mlkit:', 'ui-test-manifest',
                    'androidx.compose.ui:ui-tooling:', 'org.robolectric:'):
@@ -226,14 +275,14 @@ def main():
         release()
         return
     # A separate build reports style problems before any test runs. Tasks in one build can overlap.
-    gradle(':app:detektDebug')
+    gradle(':app:detektDebug', ':app:detektDebugUnitTest')
     gradle(':app:testDebugUnitTest', ':app:assembleDebug')
     if args.quick:
         return
     run(sys.executable, '-B', '-m', 'unittest', 'discover', '-s', 'scripts/tests', '-v',
         timeout=300, capture=False)
-    gradle(':app:lintDebug', ':app:detektMain', ':app:validateDebugScreenshotTest',
-           ':app:assembleDebugAndroidTest')
+    gradle(':app:lintDebug', ':app:detektMain', ':app:detektDebugAndroidTest', ':app:detektDebugScreenshotTest',
+           ':app:validateDebugScreenshotTest', ':app:assembleDebugAndroidTest')
     release()
     if (ROOT / 'scripts/test-template.sh').exists() and not os.getenv('GITHUB_ACTIONS'):
         run('scripts/test-template.sh', '--build', capture=False, timeout=3600)

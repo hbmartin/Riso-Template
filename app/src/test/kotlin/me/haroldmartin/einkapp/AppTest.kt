@@ -1,6 +1,6 @@
 package me.haroldmartin.einkapp
 
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.input.InputMode
@@ -17,14 +17,12 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import java.io.IOException
-import kotlinx.coroutines.CompletableDeferred
 import me.haroldmartin.einkapp.settings.Settings
 import me.haroldmartin.einkapp.settings.SettingsModel
 import me.haroldmartin.einkapp.settings.SettingsStore
@@ -33,6 +31,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 
 @RunWith(AndroidJUnit4::class)
 class AppTest {
@@ -40,7 +40,7 @@ class AppTest {
 
     private class Memory : SettingsStore {
         var saved = Settings()
-        var fail = false
+        var isFailing = false
         var readGate: CompletableDeferred<Unit>? = null
         var writeGate: CompletableDeferred<Unit>? = null
         var readCount = 0
@@ -50,13 +50,13 @@ class AppTest {
         override suspend fun read(): Settings {
             readCount++
             readGate?.await()
-            return if (fail) throw IOException() else saved
+            return if (isFailing) throw IOException() else saved
         }
 
         override suspend fun save(settings: Settings) {
             writes.add(settings)
             writeGate?.await()
-            if (fail || failWrite == writes.size) throw IOException()
+            if (isFailing || failWrite == writes.size) throw IOException()
             saved = settings
         }
     }
@@ -66,7 +66,7 @@ class AppTest {
     private fun openSettings(keyboard: Boolean = false) {
         ui.setContent {
             val input = LocalInputModeManager.current
-            LaunchedEffect(keyboard) {
+            SideEffect(keyboard) {
                 if (keyboard) input.requestInputMode(InputMode.Keyboard)
             }
             val model = androidx.compose.runtime.remember { SettingsModel(store) }
@@ -218,10 +218,10 @@ class AppTest {
 
     @Test
     fun slowReadRetryKeepsSettingsVisibleAndProtectsStoredValues() {
-        store.fail = true
+        store.isFailing = true
         store.saved = Settings(ThemeChoice.Paper, false)
         openSettings(keyboard = true)
-        store.fail = false
+        store.isFailing = false
         val gate = CompletableDeferred<Unit>()
         store.readGate = gate
         val retry = ui.onNodeWithText("Retry")
@@ -238,10 +238,10 @@ class AppTest {
     @Test
     fun failedReadDoesNotOverwritePreferences() {
         store.saved = Settings(ThemeChoice.Paper, false)
-        store.fail = true
+        store.isFailing = true
         openSettings()
         ui.onNodeWithText("Could not load settings. Using defaults.").assertExists()
-        store.fail = false
+        store.isFailing = false
         ui.onNodeWithText("Retry").performClick()
         ui.onNodeWithText("Paper").assertIsSelected()
         ui.onNodeWithText("Hardware paging").assertIsOff()
@@ -250,11 +250,11 @@ class AppTest {
     @Test
     fun failedWriteRetainsSelectionAndCanRetry() {
         openSettings()
-        store.fail = true
+        store.isFailing = true
         ui.onNodeWithText("Ink").performClick()
         ui.onNodeWithText("System").assertIsSelected()
         assertEquals(Settings(), store.saved)
-        store.fail = false
+        store.isFailing = false
         ui.onNodeWithText("Retry").performClick()
         ui.onNodeWithText("Ink").assertIsSelected()
         assertEquals(ThemeChoice.Ink, store.saved.theme)

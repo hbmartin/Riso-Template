@@ -24,6 +24,7 @@ SETTINGS = Path('settings.gradle.kts')
 STRINGS = Path('app/src/main/res/values/strings.xml')
 README = Path('README.md')
 AGENTS = Path('AGENTS.md')
+CHANGELOG = Path('CHANGELOG.md')
 AGENT_SETUP = re.compile(
     r'^<!-- begin template setup -->\r?\n.*?^<!-- end template setup -->(?:\r?\n|$)(?:\r?\n)?',
     re.M | re.S,
@@ -31,7 +32,7 @@ AGENT_SETUP = re.compile(
 REMOVE = {Path(name) for name in (
     '.github/workflows/template.yml', 'scripts/tests/test_init.py', 'scripts/test-template.sh',
     'scripts/record-template.py',
-)}
+)} | {CHANGELOG}
 KEYWORDS = set("""
 abstract actual annotation as assert boolean break byte by case catch char class companion const
 constructor continue crossinline data default delegate do double dynamic else enum expect extends
@@ -190,7 +191,11 @@ def plan(name, package):
     check(not safe(RECORD).exists(), 'Existing initialization record')
     changes[RECORD] = (None, (json.dumps(identity, ensure_ascii=False, indent=2) + '\n').encode(), 0o644)
     for path in sorted(REMOVE):
+        if path == CHANGELOG and not path.exists():
+            continue
         data = safe(path).read_bytes()
+        check(path != CHANGELOG or digest(data) == manifest['files'][str(path)],
+              f'Edited {path} would be removed. Rename it, then rename it back after initialization')
         changes[path] = (data, None, path.stat().st_mode)
     changes[INVENTORY] = (inventory, None, INVENTORY.stat().st_mode)
     script = safe(SCRIPT).read_bytes()
