@@ -225,6 +225,8 @@ def main():
     if args.command == 'release':
         release()
         return
+    # A separate build reports style problems before any test runs. Tasks in one build can overlap.
+    gradle(':app:detektDebug')
     gradle(':app:testDebugUnitTest', ':app:assembleDebug')
     if args.quick:
         return

@@ -17,7 +17,7 @@ The minimum device API is 29. The target is 37. The compiler needs the 37.1 plat
 ## Add the first feature
 
 1. Open `Home.kt` below `app/src/main/kotlin`. Keep the `Home(title: String)` signature while replacing its body. For example, replace the welcome text with a count of locally stored notes. Remove unused imports and strings. For stateful features, expose immutable screen state and pass actions to the feature from its owner.
-2. Use `RisoTheme` typography, colors and spacing. `App.kt` places Home and the Settings button in a single `RisoScaffold`. The scaffold owns insets, scrolling, snap behavior and page buttons. Avoid adding another full-height scroll or window padding to Home. For custom scrolling, give the pane bounded space, disable the scaffold's pane scrolling and pass the active `RisoPaging` configuration to `risoVerticalScroll`.
+2. Use `RisoTheme` typography, colors and spacing. `App.kt` places Home and the Settings button in a single `RisoScaffold`. The scaffold owns insets, scrolling, snap behavior and page buttons. Avoid adding another full-height scroll or window padding to Home. For custom scrolling, give the pane bounded space, disable the scaffold's pane scrolling and pass the active `RisoPaging` configuration to `risoVerticalScroll`. For a long list, use `RisoPagedColumn` instead. It needs a bounded height too, so pass `scrollPanes = false` to the scaffold. A single pane stops growing at 720 dp. To fill a wide window, pass `RisoTheme` a `layout` with a larger `singlePaneMaxWidth`.
 3. Update the Home preview and review its screenshot. Keep the Settings route accessible and add a host test for your new behavior. Use the [device checklist](DEVICE-TESTING.md) to check large text and small windows.
 4. Edit `app/src/main/res/drawable/press.xml` to replace the black foreground vector. The adaptive icon at `res/mipmap-anydpi/ic_launcher.xml` uses the same silhouette for its monochrome mask. Check a small icon on light, dark and themed launchers, including circular crops. Review `res/values/strings.xml`, application ID, license and privacy policy before distribution.
 
@@ -33,14 +33,15 @@ The minimum device API is 29. The target is 37. The compiler needs the 37.1 plat
 
 | Purpose | Command |
 | --- | --- |
-| Compile and test on the host | `./scripts/verify.sh --quick` |
+| Fix formatting | `./gradlew :app:detektDebug --auto-correct` |
+| Check style, compile and test on the host | `./scripts/verify.sh --quick` |
 | Host UI tests only | `./gradlew :app:testDebugUnitTest` |
 | Lint and Detekt | `./gradlew :app:lintDebug :app:detektMain` |
 | Compare preview images | `./gradlew :app:validateDebugScreenshotTest` |
 | Complete local verification | `./scripts/verify.sh` |
 | Inspect the unsigned release | `./scripts/check-release.sh` |
 
-Full verification includes the quick tasks, Python script tests, static analysis, screenshot comparison, instrumentation compilation and release inspection. It never selects a connected device. Reports are under `app/build/reports/` and `build/reports/`. Host UI tests use Robolectric at API 35. The device workflow runs the restart check separately.
+The quick check runs Detekt on the debug sources first and stops there if it finds a problem. Auto-correct edits source files. It fixes import order, indentation and spacing and leaves findings that need a decision. Full verification includes the quick tasks, Python script tests, static analysis, screenshot comparison, instrumentation compilation and release inspection. It never selects a connected device. Reports are under `app/build/reports/` and `build/reports/`. Host UI tests use Robolectric at API 35. The device workflow runs the restart check separately.
 
 CI also tests two Semgrep rules for Android command-line tool paths and atomic sandbox recovery writes. To run the same checks locally with Semgrep 1.190.0, use
 

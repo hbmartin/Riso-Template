@@ -4,7 +4,7 @@
   "intro": "20cffc4a7ce003b1ca9a17b07df78dd56c57af3743d51871c73fe4e52537bed5",
   "files": {
     ".github/workflows/template.yml": "80ba51ac32f7c525e4052d635fb047fa7d7e8ca89d060e92c9f7317144837a79",
-    "AGENTS.md": "de415c5894c9b67a68cf0ec0012ad1729f253f1466381e0323ffa0504e6971a6",
+    "AGENTS.md": "256daa4975da4c345f2e5b06f47c3d2ba7cff44d20c1db0ea82b82626f50d687",
     "README.md": "603f5f6073b909749def9ca87b60058ef55130cc31fc440952b8114cbcd0095b",
     "app/build.gradle.kts": "435f1ae470bdc62f3012699f390b5af3fb3b1ee01f97c154cdedce51b96bbe9a",
     "app/src/androidTest/kotlin/me/haroldmartin/einkapp/RestartTest.kt": "8a40083f8e4c7527126341da687e48faa63f41e13d9304f6fada70eff663c096",
