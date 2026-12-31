@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import me.haroldmartin.einkapp.settings.SettingsScreen
 import me.haroldmartin.einkapp.settings.SettingsState
 import me.haroldmartin.einkapp.settings.Status
+import me.haroldmartin.einkapp.settings.edited
 import me.haroldmartin.riso.RisoButton
 import me.haroldmartin.riso.RisoPaging
 import me.haroldmartin.riso.RisoRadioGroup
@@ -99,7 +100,7 @@ private fun FailureExample(fixture: Fixture, close: () -> Unit) {
     // Retry switches this isolated preview to the ready state.
     SettingsScreen(
         state = preview,
-        onUpdate = { edit -> preview = SettingsState(edit(preview.settings), Status.Ready) },
+        onUpdate = { edit -> preview = SettingsState(preview.settings.edited(edit), Status.Ready) },
         onRetry = { preview = preview.copy(status = Status.Ready) },
         onBack = close,
     )
