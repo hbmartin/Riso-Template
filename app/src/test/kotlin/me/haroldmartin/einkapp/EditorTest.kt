@@ -193,6 +193,51 @@ class EditorTest {
     }
 
     @Test(timeout = 30_000)
+    fun oversizedDraftIsLostOnlyUntilItIsSaved() {
+        val legacy = Item(pencil.id, "Pencil", "x".repeat(70_000))
+        val draft = legacy.copy(name = "Charcoal")
+        val legacyStore = MemoryRecords(listOf(legacy))
+        val first = testEditor(legacyStore, handle)
+        first.navigate(Destination.Open(legacy.id))
+        first.edit(draft)
+        val gate = CompletableDeferred<Unit>()
+        legacyStore.writeGate = gate
+        first.save()
+        // Android took this snapshot while the save was running and restores it after the process died.
+        val snapshot = handle.keys().associateWith { handle.get<String>(it) }
+        val interrupted = testEditor(legacyStore, SavedStateHandle(snapshot))
+        assertEquals(legacy, interrupted.state.value.session.draft)
+        assertTrue(interrupted.state.value.session.isDraftRecoveryFailed)
+
+        gate.complete(Unit)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(draft), legacyStore.records)
+        val restored = testEditor(legacyStore, SavedStateHandle(snapshot))
+        assertEquals(draft, restored.state.value.session.draft)
+        assertFalse(restored.state.value.session.isDraftRecoveryFailed)
+    }
+
+    @Test(timeout = 30_000)
+    fun requestedRecordOpensUnderTheRecoveryNotice() {
+        val legacy = Item(pencil.id, "Pencil", "x".repeat(70_000))
+        val legacyStore = MemoryRecords(listOf(legacy, ruler))
+        val first = testEditor(legacyStore, handle)
+        first.navigate(Destination.Open(legacy.id))
+        first.edit(legacy.copy(name = "Charcoal"))
+        val gate = CompletableDeferred<Unit>()
+        legacyStore.readGate = gate
+        val restored = testEditor(legacyStore, handle)
+        // The request arrives while the restored editor is still loading.
+        restored.navigate(Destination.Open(ruler.id))
+        gate.complete(Unit)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(ruler, restored.state.value.session.draft)
+        assertTrue(restored.state.value.session.isDraftRecoveryFailed)
+        restored.navigate(Destination.Home)
+        assertFalse(restored.state.value.session.isDraftRecoveryFailed)
+    }
+
+    @Test(timeout = 30_000)
     fun draftWithinTheLimitRestoresEvenWithJsonEscapes() {
         val first = testEditor(store, handle)
         first.navigate(Destination.Open(pencil.id))

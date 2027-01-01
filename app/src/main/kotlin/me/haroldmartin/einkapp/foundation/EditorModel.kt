@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.IOException
+import java.security.MessageDigest
 import kotlin.random.Random
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,14 +26,21 @@ private tailrec fun unusedId(records: List<Record>): Long {
     return if (records.none { it.id == id }) id else unusedId(records)
 }
 
+// Identifies a draft that was too large for saved state, so a later read can tell whether it was stored.
+private fun <T> KSerializer<T>.digest(value: T): String {
+    val encoded = Json.encodeToString(this, value).encodeToByteArray()
+    return MessageDigest.getInstance("SHA-256").digest(encoded).toHexString()
+}
+
 /** All transitions run on the main thread. Only the draft and navigation survive in saved state. */
 internal class EditorModel<T : Record>(
     private val store: RecordStore<T>,
     private val saved: SavedStateHandle,
-    private val codec: KSerializer<Session<T>>,
+    private val codec: KSerializer<T>,
     private val create: (Long) -> T,
 ) : ViewModel(), EditorActions<T> {
-    private val restored = saved.get<String>(SESSION)?.let { Json.decodeFromString(codec, it) }
+    private val sessions = Session.serializer(codec)
+    private val restored = saved.get<String>(SESSION)?.let { Json.decodeFromString(sessions, it) }
     private val current = MutableStateFlow(EditorState(session = restored ?: Session<T>()))
     val state = current.asStateFlow()
     private val session get() = current.value.session
@@ -42,20 +50,21 @@ internal class EditorModel<T : Record>(
     }
 
     private fun publish(next: Session<T>, data: EditorState<T> = current.value) {
-        val encoded = Json.encodeToString(codec, next)
+        val encoded = Json.encodeToString(sessions, next)
         saved[SESSION] = if (encoded.length <= MAX_SESSION_LENGTH) {
             encoded
         } else {
             val draft = checkNotNull(next.draft)
             val original = data.records.find { it.id == draft.id }
             Json.encodeToString(
-                codec,
+                sessions,
                 next.copy(
                     draft = null,
                     pending = null,
                     isSaveFailed = false,
                     reopenDraftId = draft.id,
-                    isDraftRecoveryFailed = next.isDraftRecoveryFailed || draft != original,
+                    // A save can still store these changes after Android has taken this snapshot.
+                    unsavedDraftDigest = if (draft == original) null else codec.digest(draft),
                 ),
             )
         }
@@ -72,10 +81,23 @@ internal class EditorModel<T : Record>(
             try {
                 val records = store.read()
                 val incoming = session.incomingId
-                val draft = session.reopenDraftId?.let { id -> records.find { it.id == id } } ?: session.draft
-                val next = session.copy(draft = draft, incomingId = null, reopenDraftId = null)
+                val reopened = session.reopenDraftId?.let { id -> records.find { it.id == id } }
+                val unsaved = session.unsavedDraftDigest
+                val next = session.copy(
+                    draft = reopened ?: session.draft,
+                    incomingId = null,
+                    reopenDraftId = null,
+                    unsavedDraftDigest = null,
+                    // The changes are lost unless the stored record has them.
+                    isDraftRecoveryFailed = session.isDraftRecoveryFailed ||
+                        (unsaved != null && unsaved != reopened?.let(codec::digest)),
+                )
                 publish(next, EditorState(records = records, load = Load.Ready))
-                if (incoming != null) navigate(Destination.Open(incoming))
+                if (incoming != null) {
+                    navigate(Destination.Open(incoming))
+                    // The user has not seen the recovery notice yet, so it stays over the requested record.
+                    if (next.isDraftRecoveryFailed) publish(session.copy(isDraftRecoveryFailed = true))
+                }
             } catch (_: IOException) {
                 current.value = current.value.copy(load = Load.Failed)
             }
