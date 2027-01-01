@@ -94,7 +94,7 @@ class WorkflowTest(unittest.TestCase):
                         emulator.exercise('emulator', 'tmp', 5570, 'phone', {})
                 else:
                     emulator.exercise('emulator', 'tmp', 5570, 'phone', {})
-                command.assert_called_once_with('emulator-5570')
+                command.assert_called_once_with('emulator-5570', 'tmp')
                 kill.assert_called_once_with(123, signal.SIGTERM)
                 process.wait.assert_called_once_with(timeout=20)
 
@@ -119,8 +119,9 @@ class WorkflowTest(unittest.TestCase):
             tests.wait.side_effect = [stop, 0]
             with patch.object(subprocess, 'Popen', return_value=tests) as start, \
                     patch.object(os, 'killpg') as kill, self.assertRaises(error):
-                emulator.run_tests('emulator-5570')
-            self.assertEqual(start.call_args.args[0], ['scripts/device-test.sh', '--serial', 'emulator-5570'])
+                emulator.run_tests('emulator-5570', 'tmp')
+            self.assertEqual(start.call_args.args[0],
+                             ['scripts/device-test.sh', '--serial', 'emulator-5570', '--emulator-avd', 'tmp'])
             # Its own session, so a terminal interrupt does not reach the tests twice and stop their cleanup.
             self.assertTrue(start.call_args.kwargs['start_new_session'])
             tests.send_signal.assert_called_once_with(signal.SIGINT)
@@ -131,27 +132,78 @@ class WorkflowTest(unittest.TestCase):
         tests.wait.side_effect = [KeyboardInterrupt, subprocess.TimeoutExpired('tests', 60), -9]
         with patch.object(subprocess, 'Popen', return_value=tests), patch.object(os, 'killpg') as kill, \
                 self.assertRaises(KeyboardInterrupt):
-            emulator.run_tests('emulator-5570')
+            emulator.run_tests('emulator-5570', 'tmp')
         kill.assert_called_once_with(321, signal.SIGKILL)
         tests = Mock()
         tests.wait.return_value = 9
         with patch.object(subprocess, 'Popen', return_value=tests), redirect_stderr(io.StringIO()), \
                 self.assertRaises(android.CommandFailed) as failure:
-            emulator.run_tests('emulator-5570')
+            emulator.run_tests('emulator-5570', 'tmp')
         self.assertEqual(failure.exception.code, 9)
 
     def test_only_the_deleted_emulators_record_is_removed(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(emulator, 'REPORTS', Path(tmp, 'reports')), \
                 redirect_stdout(io.StringIO()):
             record = Path(tmp, 'sandbox-install.json')
-            emulator.forget('emulator-5570')
-            for text in ('', '[]', json.dumps({'serial': 'R58N12', 'installed': ['a.b.sandbox'], 'pending': None})):
+            emulator.forget('emulator-5570', 'tmp')
+            record_data = {'serial': 'emulator-5570', 'installed': [], 'pending': 'a.b.sandbox'}
+            for text in ('', '[]', json.dumps(record_data), json.dumps(dict(record_data, emulator_avd='another')),
+                         json.dumps(dict(record_data, serial='emulator-5554', emulator_avd='tmp'))):
                 record.write_text(text)
-                emulator.forget('emulator-5570')
+                emulator.forget('emulator-5570', 'tmp')
                 self.assertEqual(record.read_text(), text)
-            record.write_text(json.dumps({'serial': 'emulator-5570', 'installed': [], 'pending': 'a.b.sandbox'}))
-            emulator.forget('emulator-5570')
+            record.write_text(json.dumps(dict(record_data, emulator_avd='tmp')))
+            emulator.forget('emulator-5570', 'tmp')
             self.assertFalse(record.exists())
+
+    def test_a_failed_launch_leaves_the_winning_tests_record(self):
+        process = Mock()
+        process.poll.return_value = 1
+        for winner in ('another-avd', None):
+            with self.subTest(winner=winner), tempfile.TemporaryDirectory() as tmp:
+                record = Path(tmp, 'sandbox-install.json')
+
+                def boot(*_):
+                    device.record_install(record, 'emulator-5570', [], 'a.b.sandbox',
+                                          create=True, emulator_avd=winner)
+                    raise ValueError('Unexpected emulator on the selected port')
+
+                with patch.object(emulator, 'REPORTS', Path(tmp, 'reports')), \
+                        patch.object(emulator, 'wait_for_boot', side_effect=boot), \
+                        patch.object(emulator, 'tool', return_value='adb'), \
+                        patch.object(subprocess, 'Popen', return_value=process), \
+                        patch.object(emulator, 'run_tests') as tests, self.assertRaisesRegex(ValueError, 'Unexpected'):
+                    emulator.exercise('emulator', 'loser', 5570, 'phone', {})
+                tests.assert_not_called()
+                expected = {'serial': 'emulator-5570', 'installed': [], 'pending': 'a.b.sandbox'}
+                if winner is not None:
+                    expected['emulator_avd'] = winner
+                self.assertEqual(json.loads(record.read_text()), expected)
+
+    def test_recovery_waits_for_the_emulator_to_stop(self):
+        for stopped in (True, False):
+            process = Mock(pid=123)
+            process.poll.return_value = None
+            with self.subTest(stopped=stopped), tempfile.TemporaryDirectory() as tmp:
+                record = Path(tmp, 'sandbox-install.json')
+                device.record_install(record, 'emulator-5570', [], 'a.b.sandbox', create=True, emulator_avd='tmp')
+
+                def wait(timeout):
+                    self.assertTrue(record.exists())
+                    if not stopped:
+                        raise subprocess.TimeoutExpired('emulator', timeout)
+                    return 0
+
+                process.wait.side_effect = wait
+                with patch.object(emulator, 'REPORTS', Path(tmp, 'reports')), patch.object(emulator, 'wait_for_boot'), \
+                        patch.object(emulator, 'tool', return_value='adb'), patch.object(emulator, 'run_tests'), \
+                        patch.object(subprocess, 'Popen', return_value=process), patch.object(os, 'killpg'):
+                    if stopped:
+                        emulator.exercise('emulator', 'tmp', 5570, 'phone', {})
+                    else:
+                        with self.assertRaises(subprocess.TimeoutExpired):
+                            emulator.exercise('emulator', 'tmp', 5570, 'phone', {})
+                self.assertEqual(record.exists(), not stopped)
 
     def test_an_earlier_record_stops_the_run_before_an_emulator_starts(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(emulator, 'REPORTS', Path(tmp, 'reports')), \

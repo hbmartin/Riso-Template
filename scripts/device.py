@@ -17,12 +17,15 @@ RUNNER = 'androidx.test.runner.AndroidJUnitRunner'
 CASES = ('seedPreferences', 'verifyAfterRestart')
 
 
-def record_install(path, serial, installed, pending=None, *, create=False):
+def record_install(path, serial, installed, pending=None, *, create=False, emulator_avd=None):
     """Publish a complete snapshot without clobbering an earlier run's recovery record."""
+    record = {'serial': serial, 'installed': installed, 'pending': pending}
+    if emulator_avd is not None:
+        record['emulator_avd'] = emulator_avd
     with tempfile.TemporaryDirectory(dir=path.parent) as folder:
         snapshot = Path(folder) / path.name
         with snapshot.open('w') as handle:
-            json.dump({'serial': serial, 'installed': installed, 'pending': pending}, handle)
+            json.dump(record, handle)
             handle.flush()
             os.fsync(handle.fileno())
         if create:
@@ -122,7 +125,7 @@ class Device:
             require(f'package:{name}' in self.adb('shell', 'pm', 'list', 'packages', '-e', name).splitlines(),
                     f'{name} is disabled. See docs/DEVICE-TESTING.md for devices that freeze new installs.')
 
-    def test(self, info, enable=False):
+    def test(self, info, enable=False, *, emulator_avd=None):
         base, namespace, _, _ = coordinates()
         package = base + '.sandbox'
         test_id = package + '.test'
@@ -137,14 +140,14 @@ class Device:
         recovery = REPORTS.parent / 'sandbox-install.json'
         installed = []
         pending = None
-        record_install(recovery, self.serial, installed, create=True)
+        record_install(recovery, self.serial, installed, create=True, emulator_avd=emulator_avd)
         try:
             for stale in ('settings.png', *(case + '.txt' for case in CASES)):
                 (reports / stale).unlink(missing_ok=True)
             (reports / 'device.json').write_text(json.dumps(info, indent=2))
             for name, artifact in ((package, apk), (test_id, tests)):
                 pending = name
-                record_install(recovery, self.serial, installed, pending)
+                record_install(recovery, self.serial, installed, pending, emulator_avd=emulator_avd)
                 try:
                     self.install(artifact)
                 except CommandFailed as error:
@@ -153,7 +156,7 @@ class Device:
                     raise
                 installed.append(name)
                 pending = None
-                record_install(recovery, self.serial, installed)
+                record_install(recovery, self.serial, installed, emulator_avd=emulator_avd)
             if enable:
                 # Some e-readers disable new packages asynchronously after adb install returns.
                 time.sleep(3)
@@ -176,7 +179,7 @@ class Device:
                 name = installed[-1]
                 require('Success' in self.adb('uninstall', name).splitlines(), f'Cleanup failed for {name}')
                 installed.pop()
-                record_install(recovery, self.serial, installed, pending)
+                record_install(recovery, self.serial, installed, pending, emulator_avd=emulator_avd)
             # A lost adb response leaves ownership uncertain. Keep the evidence for manual recovery.
             if pending is None:
                 recovery.unlink()
@@ -200,6 +203,7 @@ def main():
     parser.add_argument('--enable-sandbox', action='store_true',
                         help='Enable only newly installed test packages on devices that freeze new apps')
     parser.add_argument('--copy', help='Named side-by-side debug install, e.g. paper')
+    parser.add_argument('--emulator-avd', help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.copy is not None:
         require(args.command == 'install' and re.fullmatch('[a-z][a-z0-9]{0,15}', args.copy),
@@ -214,7 +218,7 @@ def main():
         device.launch(args.copy)
     else:
         gradle('-PisolatedDeviceTest', ':app:assembleDebug', ':app:assembleDebugAndroidTest')
-        device.test(info, args.enable_sandbox)
+        device.test(info, args.enable_sandbox, emulator_avd=args.emulator_avd)
 
 
 if __name__ == '__main__':
