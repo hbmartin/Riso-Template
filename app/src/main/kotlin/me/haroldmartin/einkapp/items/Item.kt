@@ -7,6 +7,10 @@ import me.haroldmartin.einkapp.foundation.RecordStore
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.serializer
 
+// Together these keep an unsaved draft far below the size Android can hold in saved state.
+internal const val NAME_LIMIT = 200
+internal const val DESCRIPTION_LIMIT = 10_000
+
 @Serializable
 internal data class Item(
     override val id: Long,

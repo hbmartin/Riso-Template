@@ -53,11 +53,17 @@ internal class EditorModel<T : Record>(
 
     override fun navigate(target: Destination) {
         val data = current.value
-        if (data.isPromptOpen || data.isSaving) return
+        if (session.isSettingsOpen && target == Destination.Home) {
+            // Settings covers the leave prompt, so going back never waits for its answer.
+            publish(session.copy(isSettingsOpen = false))
+        } else if (!data.isPromptOpen && !data.isSaving) {
+            route(target, data)
+        }
+    }
+
+    private fun route(target: Destination, data: EditorState<T>) {
         if (data.load != Load.Ready && target == Destination.Settings) {
             publish(session.copy(isSettingsOpen = true))
-        } else if (session.isSettingsOpen && target == Destination.Home) {
-            publish(session.copy(isSettingsOpen = false))
         } else if (target is Destination.Open && data.load != Load.Ready) {
             publish(session.copy(incomingId = target.id))
         } else if (isAvailable(target, data)) {
@@ -81,7 +87,7 @@ internal class EditorModel<T : Record>(
         val records = current.value.records
         val draft = when (target) {
             is Destination.Open -> records.find { it.id == target.id }
-            Destination.Add -> create((records.maxOfOrNull { it.id } ?: 0L) + 1L)
+            Destination.Add -> create(NEW_RECORD)
             Destination.Home, Destination.Settings -> null
         }
         val next = Session(draft, target == Destination.Settings, incomingId = session.incomingId)

@@ -42,5 +42,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: device-${{ matrix.api }}-${{ matrix.screen }}
-          path: build/reports/device
+          path: |
+            build/reports/device
+            build/reports/emulator.log
           retention-days: 7

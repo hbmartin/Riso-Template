@@ -1,5 +1,6 @@
 """Boot a temporary AVD. Never reuse a running emulator or a developer's AVD."""
 import argparse
+import json
 import os
 import platform
 import shlex
@@ -12,7 +13,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from android import REPORTS, check_tools, require, run, sdk, tool
+from android import REPORTS, ROOT, CommandFailed, check_tools, require, run, sdk, tool
 
 
 def free_port(serials):
@@ -46,6 +47,43 @@ def wait_for_boot(process, adb, name, log):
     raise ValueError(f'Emulator exited or did not boot within five minutes. See {log}')
 
 
+def recovery():
+    return REPORTS.parent / 'sandbox-install.json'
+
+
+def run_tests(serial, limit=1800):
+    """Run the device tests. If they are cut short, let them uninstall before the emulator stops."""
+    # A session of their own, so an interrupt from the terminal reaches them once, from here.
+    tests = subprocess.Popen(['scripts/device-test.sh', '--serial', serial], cwd=ROOT, start_new_session=True)
+    try:
+        status = tests.wait(timeout=limit)
+    except (KeyboardInterrupt, subprocess.TimeoutExpired) as stop:
+        tests.send_signal(signal.SIGINT)
+        try:
+            tests.wait(timeout=60)
+        except (KeyboardInterrupt, subprocess.TimeoutExpired):
+            tests.kill()
+            tests.wait()
+        if isinstance(stop, subprocess.TimeoutExpired):
+            raise ValueError(f'Timed out after {limit}s: scripts/device-test.sh') from stop
+        raise
+    if status:
+        print(f'Failed ({status}): scripts/device-test.sh --serial', file=sys.stderr)
+        raise CommandFailed(status, '')
+
+
+def forget(serial):
+    """Drop the record of a cut-short test on this emulator. Its packages go with the temporary AVD."""
+    path = recovery()
+    try:
+        record = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return
+    if isinstance(record, dict) and record.get('serial') == serial:
+        path.unlink(missing_ok=True)
+        print('Removed', path, 'for the deleted emulator', serial, flush=True)
+
+
 def exercise(emulator, name, port, screen, env):
     serial = f'emulator-{port}'
     adb = (tool('adb'), '-s', serial)
@@ -63,7 +101,7 @@ def exercise(emulator, name, port, screen, env):
                 run(*adb, 'shell', 'wm', 'size', size)
                 run(*adb, 'shell', 'wm', 'density', '280')
                 run(*adb, 'shell', 'settings', 'put', 'system', 'font_scale', '2')
-            run('scripts/device-test.sh', '--serial', serial, capture=False, timeout=1800)
+            run_tests(serial)
         finally:
             # Only stop the process group we started, even if another AVD won a port race.
             if process.poll() is None:
@@ -81,6 +119,9 @@ def main():
     parser.add_argument('--api', choices=('29', '37.0'), default='37.0')
     args = parser.parse_args()
     check_tools()
+    # The device tests refuse to start over this record. Say so before booting anything.
+    require(not recovery().exists(), f'{recovery()} is left from a device test that was cut short. '
+            'Check it as docs/DEVICE-TESTING.md describes, then delete it.')
     root = sdk().resolve()
     abi = {('Darwin', 'arm64'): 'arm64-v8a', ('Linux', 'x86_64'): 'x86_64'}.get(
         (platform.system(), platform.machine()))
@@ -97,11 +138,16 @@ def main():
         name = Path(folder).name
         env = dict(os.environ, ANDROID_AVD_HOME=folder, ANDROID_HOME=str(root), ANDROID_SDK_ROOT=str(root))
         # Standalone command-line tools otherwise look for images under their own install path.
-        if Path(manager).resolve().parents[3] != root:
+        parents = Path(manager).resolve().parents
+        if len(parents) < 4 or parents[3] != root:
             env['AVDMANAGER_OPTS'] = shlex.quote(f'-Dcom.android.sdkmanager.toolsdir={root}/cmdline-tools/latest')
         subprocess.run([manager, 'create', 'avd', '-n', name, '-k', image, '--device', 'pixel_6'],
                        env=env, input=b'no\n', check=True, timeout=90)
-        exercise(emulator, name, free_port(serials), args.screen, env)
+        port = free_port(serials)
+        try:
+            exercise(emulator, name, port, args.screen, env)
+        finally:
+            forget(f'emulator-{port}')
 
 
 if __name__ == '__main__':

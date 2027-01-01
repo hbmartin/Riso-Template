@@ -6,8 +6,10 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.haroldmartin.einkapp.foundation.Destination
 import me.haroldmartin.einkapp.foundation.Load
+import me.haroldmartin.einkapp.foundation.NEW_RECORD
 import me.haroldmartin.einkapp.items.Item
 import me.haroldmartin.einkapp.items.ItemSerializer
+import me.haroldmartin.einkapp.items.saving
 import me.haroldmartin.einkapp.testing.MemoryRecords
 import me.haroldmartin.einkapp.testing.testEditor
 import org.junit.Assert.assertEquals
@@ -110,6 +112,55 @@ class EditorTest {
         model.retryLoad()
         assertEquals(ruler, model.state.value.session.draft)
         assertEquals(0, store.attempts)
+    }
+
+    @Test(timeout = 30_000)
+    fun settingsClosesOverRestoredPrompt() {
+        val first = testEditor(store, handle)
+        first.navigate(Destination.Open(1))
+        first.edit(edited)
+        first.navigate(Destination.Open(2))
+        assertTrue(first.state.value.isPromptOpen)
+        val gate = CompletableDeferred<Unit>()
+        store.readGate = gate
+        val restored = testEditor(store, handle)
+        restored.navigate(Destination.Settings)
+        assertTrue(restored.state.value.session.isSettingsOpen)
+        gate.complete(Unit)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(restored.state.value.isPromptOpen)
+        restored.navigate(Destination.Home)
+        assertFalse(restored.state.value.session.isSettingsOpen)
+        assertTrue(restored.state.value.isPromptOpen)
+        assertEquals(edited, restored.state.value.session.draft)
+    }
+
+    @Test(timeout = 30_000)
+    fun twoEditorsKeepBothNewRecords() {
+        val editors = listOf(testEditor(store) to "Eraser", testEditor(store) to "Compass")
+        editors.forEach { (editor, label) ->
+            editor.navigate(Destination.Add)
+            val draft = editor.state.value.session.draft
+            assertEquals(NEW_RECORD, draft?.id)
+            editor.edit(Item(NEW_RECORD, label))
+            editor.save()
+        }
+        assertEquals(listOf(pencil, ruler, Item(3, "Eraser"), Item(4, "Compass")), store.records)
+    }
+
+    @Test(timeout = 30_000)
+    fun fullIdRangeRefusesTheSave() {
+        val last = Item(Long.MAX_VALUE - 1, "Last")
+        val full = MemoryRecords(listOf(last))
+        val model = testEditor(full)
+        model.navigate(Destination.Add)
+        model.edit(Item(NEW_RECORD, "One more"))
+        model.save()
+        assertTrue(model.state.value.session.isSaveFailed)
+        assertEquals(listOf(last), full.records)
+        val renamed = Item(last.id, "Renamed")
+        val file = ItemSerializer.defaultValue.copy(items = listOf(last))
+        assertEquals(listOf(renamed), file.saving(renamed).items)
     }
 
     @Test(timeout = 30_000)

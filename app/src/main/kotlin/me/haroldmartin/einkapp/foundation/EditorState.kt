@@ -2,6 +2,9 @@ package me.haroldmartin.einkapp.foundation
 
 import kotlinx.serialization.Serializable
 
+/** The ID of a record that storage has not saved yet. Saved records have positive IDs. */
+internal const val NEW_RECORD = 0L
+
 /** The app only needs identity and validation. The feature owns all fields. */
 internal interface Record {
     val id: Long
@@ -10,6 +13,8 @@ internal interface Record {
 
 internal interface RecordStore<T : Record> {
     suspend fun read(): List<T>
+
+    /** Gives a [NEW_RECORD] the next ID inside the write, so two editors never pick the same one. */
     suspend fun save(value: T): List<T>
 }
 
