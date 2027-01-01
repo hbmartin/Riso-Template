@@ -17,6 +17,7 @@ from git_fixture import isolated_git
 PACKAGE = 'me.example.fieldnotes'
 NAME = "L'été & Ink"
 ARGS = ['scripts/init-project.sh', '--name', NAME, '--package', PACKAGE]
+ROLLBACK = ['scripts/init-project.sh', '--rollback']
 HOME = Path('app/src/main/kotlin') / init.SOURCE / 'Home.kt'
 TEMPLATE_WORKFLOW = Path('.github/workflows/template.yml')
 
@@ -75,7 +76,7 @@ class InitializerTest(unittest.TestCase):
         self.cli()
         self.assertEqual(renamed.read_text(), notes)
 
-    def test_preview_apply_repeat_and_reject_retarget(self):
+    def test_preview_apply_and_remove_the_initializer(self):
         HOME.write_text(HOME.read_text().replace('RisoTopBar(title = title)', 'RisoTopBar(title = "My screen")'))
         agent_notes = '\n## App instructions\n\nKeep my project notes.\n'
         agents = init.AGENTS.read_text().replace('# Riso Template', '# My app', 1) + agent_notes
@@ -90,7 +91,8 @@ class InitializerTest(unittest.TestCase):
         preview = self.cli(ARGS + ['--dry-run'])
         self.assertIn('(Items)', preview)
         self.assertIn(f'remove {TEMPLATE_WORKFLOW}', preview.splitlines())
-        self.assertIn(f'edit {init.SCRIPT}', preview.splitlines())
+        self.assertIn(f'remove {init.SCRIPT}', preview.splitlines())
+        self.assertIn(f'remove {init.LAUNCHER}', preview.splitlines())
         self.assertIn(f'edit {init.AGENTS}', preview.splitlines())
         self.assertEqual(snapshot(), before)
         self.assertIn('(Items)', self.cli())
@@ -109,10 +111,10 @@ class InitializerTest(unittest.TestCase):
         self.assertFalse(TEMPLATE_WORKFLOW.exists())
         self.assertTrue(all(not p.exists() for p in init.REMOVE))
         self.assertTrue(Path('.github/workflows/checks.yml').exists())
-        after = snapshot()
-        self.assertIn('Already initialized', self.cli())
-        self.cli(ARGS[:-1] + ['org.another.app'], success=False)
-        self.assertEqual(snapshot(), after)
+        self.assertFalse(init.SCRIPT.exists() or init.LAUNCHER.exists() or init.INVENTORY.exists())
+        for path in (*Path('scripts').rglob('*'), *Path('.github').rglob('*')):
+            if path.is_file():
+                self.assertNotRegex(path.read_text(), 'init[-_]project|test-template', path)
 
     def test_invalid_input(self):
         for name, package in [('', PACKAGE), (' ', PACKAGE), (NAME, 'org.class.app'), (NAME, 'Org.test'),
@@ -245,7 +247,7 @@ class InitializerTest(unittest.TestCase):
         self.assertFalse((Path.cwd().parent / 'outside').exists())
 
     def test_failures_and_interruption(self):
-        for fail_at, exception in [(init.GRADLE, OSError), (HOME, OSError), (HOME, SystemExit), (init.SCRIPT, SystemExit)]:
+        for fail_at, exception in [(init.GRADLE, OSError), (HOME, OSError), (HOME, SystemExit), (init.INVENTORY, SystemExit)]:
             before = snapshot()
             original = init.replace
 
@@ -258,29 +260,22 @@ class InitializerTest(unittest.TestCase):
             with patch.object(init, 'replace', fail_once), self.assertRaises(exception):
                 init.apply(init.plan(NAME, PACKAGE))
             if exception is SystemExit:
-                if fail_at == init.SCRIPT:
-                    self.assertIn('Already initialized', self.cli())
-                else:
-                    self.cli(success=False)
-                self.cli(['scripts/init-project.sh', '--rollback'])
+                self.assertIn('Unfinished initialization', self.cli(success=False))
+                self.cli(ROLLBACK)
             self.assertEqual(snapshot(), before)
 
     def interrupt_before_retirement(self):
         with patch.object(init, 'retire_journal', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
             init.apply(init.plan(NAME, PACKAGE))
 
-    def test_stub_recovers_after_cleanup_failure_and_checks_the_backup(self):
+    def test_rollback_after_every_change_does_not_run_the_backup(self):
         TEMPLATE_WORKFLOW.write_text(TEMPLATE_WORKFLOW.read_text() + '\n# Local workflow edit\n')
         init.SCRIPT.write_text(init.SCRIPT.read_text() + '\n# Local initializer edit\n')
         before = snapshot()
         self.interrupt_before_retirement()
-        rollback = ['scripts/init-project.sh', '--rollback']
-        backup = init.JOURNAL / 'before' / init.SCRIPT
-        original = backup.read_bytes()
-        backup.write_text('raise SystemExit(0)')
-        self.assertIn('No intact', self.cli(rollback, success=False))
-        backup.write_bytes(original)
-        self.cli(rollback)
+        self.assertIn('Unfinished initialization', self.cli(success=False))
+        (init.JOURNAL / 'before' / init.SCRIPT).write_text('')
+        self.cli(ROLLBACK)
         self.assertEqual(snapshot(), before)
 
     def test_rollback_preflights_all_backups_and_new_edits(self):
@@ -295,19 +290,19 @@ class InitializerTest(unittest.TestCase):
             else:
                 path.write_bytes(data + b'// new work')
             before = snapshot()
-            self.assertIn(message, self.cli(['scripts/init-project.sh', '--rollback'], success=False))
+            self.assertIn(message, self.cli(ROLLBACK, success=False))
             self.assertEqual(snapshot(), before)
             path.write_bytes(data)
             # A recreated backup otherwise inherits the test runner's umask.
             path.chmod(mode)
-        self.cli(['scripts/init-project.sh', '--rollback'])
+        self.cli(ROLLBACK)
         self.assertEqual(snapshot(), original)
 
     def test_missing_active_marker_cannot_discard_changes(self):
         self.interrupt_before_retirement()
         (init.JOURNAL / 'active').unlink()
         before = snapshot()
-        self.assertIn('Missing active marker', self.cli(['scripts/init-project.sh', '--rollback'], success=False))
+        self.assertIn('Missing active marker', self.cli(ROLLBACK, success=False))
         self.assertEqual(snapshot(), before)
 
     def test_interruption_before_activation_preserves_subsequent_edits(self):
@@ -317,7 +312,7 @@ class InitializerTest(unittest.TestCase):
         self.assertFalse((init.JOURNAL / 'active').exists())
         HOME.write_text(HOME.read_text() + '\n// Edited after interruption\n')
         before = snapshot()
-        self.cli(['scripts/init-project.sh', '--rollback'])
+        self.cli(ROLLBACK)
         self.assertEqual(snapshot(), {k: v for k, v in before.items() if not k.startswith('.riso-init/')})
         self.cli()
         self.assertIn('Edited after interruption', next(Path('app/src/main').rglob('Home.kt')).read_text())
@@ -335,7 +330,7 @@ class InitializerTest(unittest.TestCase):
         (init.JOURNAL / 'active').unlink()
         init.AGENTS.write_text(init.AGENTS.read_text() + '\nMy notes\n')
         before = snapshot()
-        self.assertIn('Missing active marker', self.cli(['scripts/init-project.sh', '--rollback'], success=False))
+        self.assertIn('Missing active marker', self.cli(ROLLBACK, success=False))
         self.assertEqual(snapshot(), before)
 
     def test_rollback_can_resume_after_consuming_a_backup(self):
@@ -349,8 +344,8 @@ class InitializerTest(unittest.TestCase):
 
         with patch.object(init, 'replace', interrupt), self.assertRaises(KeyboardInterrupt):
             init.rollback()
-        self.assertFalse((init.JOURNAL / 'before' / init.SCRIPT).exists())
-        self.cli(['scripts/init-project.sh', '--rollback'])
+        self.assertFalse((init.JOURNAL / 'before' / init.INVENTORY).exists())
+        self.cli(ROLLBACK)
         self.assertEqual(snapshot(), before)
 
     def test_interrupted_deletion_only_affects_retired_files(self):
@@ -368,8 +363,11 @@ class InitializerTest(unittest.TestCase):
         with patch.object(tempfile.TemporaryDirectory, 'cleanup', interrupt), self.assertRaises(KeyboardInterrupt):
             init.apply(init.plan(NAME, PACKAGE))
         self.assertFalse(init.JOURNAL.exists())
-        self.assertIn('Already initialized', self.cli())
-        self.cli(['scripts/init-project.sh', '--rollback'], success=False)
+        # Setup is complete here. The scripts that outlived it must not change anything.
+        after = snapshot()
+        self.assertIn('Already initialized', self.cli(success=False))
+        self.assertIn('No interrupted operation', self.cli(ROLLBACK, success=False))
+        self.assertEqual(snapshot(), after)
         self.assertTrue(init.RECORD.exists())
 
     def test_stale_plan_cannot_undo_another_successful_run(self):
