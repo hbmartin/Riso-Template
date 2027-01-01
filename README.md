@@ -9,7 +9,7 @@ Create a standalone offline Android app with [Riso Compose](https://github.com/h
 
 Choose a unique package based on a domain you control. Use at least two segments. The first accepts lowercase ASCII letters only. Each later segment starts with a lowercase letter and may also contain digits. Every new app starts with Items and Settings. Remove `--sample empty` from older commands. Both preview and setup reject the retired option before writing files.
 
-The preview reports paths and app IDs without writing. The initializer preserves compatible edits and refuses conflicts. Setup runs once and then deletes its own scripts along with the template's tests and workflow. It leaves Git history, remotes, signing and publication under your control.
+The preview reports paths and app IDs without writing. The initializer preserves compatible edits and refuses conflicts. Setup runs once and then deletes its own scripts, their tests and the template workflow. The host tool tests in `scripts/tests` stay. It leaves Git history, remotes, signing and publication under your control.
 
 If initialization stops with a `.riso-init` directory, run `./scripts/init-project.sh --rollback` before trying again. Rollback checks all changed files and required backups first. If the interruption happened before any planned changes, cleanup preserves subsequent edits. If rollback reports a conflict, preserve your edits and the recovery directory before resolving it. Once the initializer renames the journal into an ignored `.riso-stage-*` directory, the operation is complete. Delete `scripts/init-project.sh` and `scripts/init_project.py` if an interruption after that point leaves them behind.
 

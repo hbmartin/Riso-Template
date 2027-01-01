@@ -5,7 +5,7 @@ Generated apps record the template version in `.riso.json`. The newest heading h
 ## 0.3.0
 
 - Generated apps now open an offline Items list with a name and description editor, adaptive panes and Settings. A shared editor keeps drafts, asks before leaving and handles requests to open a record.
-- Setup deletes its own scripts when it finishes. Apps created with an earlier version can delete `scripts/init-project.sh` and `scripts/init_project.py`. `./scripts/verify.sh` no longer runs the template's tests. Run `scripts/test-template.sh --build` in the template.
+- Setup deletes its own scripts when it finishes. Apps created with an earlier version can delete `scripts/init-project.sh` and `scripts/init_project.py`. `./scripts/verify.sh` no longer runs `scripts/test-template.sh --build`. Run it directly in the template.
 - Setup records the Items profile. Remove `--sample empty` from old commands. Existing app records and Settings keys stay unchanged.
 - Generated projects include first-feature guidance and a later onboarding review. The template tests replace Items with a checklist in a disposable generated project.
 - Host checks support JDK 21 discovery, summary output, optional parallel tests and per-test time limits. The preview checks use a small measured tolerance. Custom Detekt rules inherit their published options with documented exceptions.

@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "version": "0.3.0",
-  "intro": "678842cb3fff11e83cdd9757c3e8c87c68e7a1b6c54f61b1336e7fc7148324b0",
+  "intro": "d07f5fc2161cc3665589b1853a1af594f7c27bb41574a4bbc1574472a87b363d",
   "files": {
     ".github/workflows/template.yml": "9328d8621a930be15e709bf27c5d35e7736799e0cd40905d106870fabca6ae51",
     "AGENTS.md": "be93b78f00338ca9efb5f03f34db5174593eaad73c189356edc9f3313c5d2d40",
-    "CHANGELOG.md": "5370b723276e472894b93699acfe1acdd1c9126648ff0849d0e888bb9edb5f52",
-    "README.md": "2a9708b99bac348625c1d63201314b4009197329932a45b7ed5fb35b21687132",
+    "CHANGELOG.md": "5833e87b8862caa50f740255b95c36f5999e126e8057e0c99a76f977c93d57a3",
+    "README.md": "69e040b915409b9a2d2c963ca56ed28761cddfb1fa05ff6d246ca4a6234bf339",
     "app/build.gradle.kts": "73c1459991495d37427642d99eb53ec057ed10c1b5bb0b5a4e21a34a4d1e4cd2",
     "app/src/androidTest/kotlin/me/haroldmartin/einkapp/RestartTest.kt": "2b822953b6c96221e2567a88882696ec95cbac6bacfd191db863e9e87576ed4c",
     "app/src/debug/kotlin/me/haroldmartin/einkapp/diagnostics/Diagnostics.kt": "ee9448564e90f4565d34378cb6f169e02f6b40b031cf7ca25d346f7d64e0ac36",
