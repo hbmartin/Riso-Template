@@ -10,7 +10,7 @@ Use an Apple Silicon Mac or x86-64 Linux host with hardware virtualization. Inst
 ./scripts/emulator-test.sh --screen tall
 ```
 
-Each invocation creates a temporary AVD and waits up to five minutes for it to boot. It checks the AVD name before running the ordered sandbox tests. Wide and tall profiles use double-size text. The runner stops its own process and deletes the temporary AVD on completion or failure. If you interrupt it, it waits for the tests to uninstall and removes its own `build/sandbox-install.json`. It will not start while that file remains from an earlier device test. Inspect `build/reports/emulator.log` if startup fails. CI also passes `--api 29` with a matching x86_64 image. Quick and full verification never start an emulator.
+Each invocation creates a temporary AVD and waits up to five minutes for it to boot. It checks the AVD name before running the ordered sandbox tests. Wide and tall profiles use double-size text. The runner stops its own process and deletes the temporary AVD on completion or failure. If you interrupt it, it lets the tests uninstall, then removes its own `build/sandbox-install.json` once the emulator stops. Wait for any active device test to finish or follow the recovery steps below if the file remains. Inspect `build/reports/emulator.log` if startup fails. CI also passes `--api 29` with a matching x86_64 image. Quick and full verification never start an emulator.
 
 ## Select an existing target
 

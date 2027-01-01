@@ -51,10 +51,11 @@ def recovery():
     return REPORTS.parent / 'sandbox-install.json'
 
 
-def run_tests(serial, limit=1800):
+def run_tests(serial, name, limit=1800):
     """Run the device tests. If they are cut short, let them uninstall before the emulator stops."""
     # A session of their own, so an interrupt from the terminal reaches them once, from here.
-    tests = subprocess.Popen(['scripts/device-test.sh', '--serial', serial], cwd=ROOT, start_new_session=True)
+    tests = subprocess.Popen(['scripts/device-test.sh', '--serial', serial, '--emulator-avd', name],
+                             cwd=ROOT, start_new_session=True)
     try:
         status = tests.wait(timeout=limit)
     except (KeyboardInterrupt, subprocess.TimeoutExpired) as stop:
@@ -73,14 +74,14 @@ def run_tests(serial, limit=1800):
         raise CommandFailed(status, '')
 
 
-def forget(serial):
+def forget(serial, name):
     """Drop the record of a cut-short test on this emulator. Its packages go with the temporary AVD."""
     path = recovery()
     try:
         record = json.loads(path.read_text())
     except (OSError, ValueError):
         return
-    if isinstance(record, dict) and record.get('serial') == serial:
+    if isinstance(record, dict) and record.get('serial') == serial and record.get('emulator_avd') == name:
         path.unlink(missing_ok=True)
         print('Removed', path, 'for the deleted emulator', serial, flush=True)
 
@@ -102,7 +103,7 @@ def exercise(emulator, name, port, screen, env):
                 run(*adb, 'shell', 'wm', 'size', size)
                 run(*adb, 'shell', 'wm', 'density', '280')
                 run(*adb, 'shell', 'settings', 'put', 'system', 'font_scale', '2')
-            run_tests(serial)
+            run_tests(serial, name)
         finally:
             # Only stop the process group we started, even if another AVD won a port race.
             if process.poll() is None:
@@ -112,6 +113,7 @@ def exercise(emulator, name, port, screen, env):
                 except subprocess.TimeoutExpired:
                     os.killpg(process.pid, signal.SIGKILL)
                     process.wait(timeout=10)
+            forget(serial, name)
 
 
 def main():
@@ -121,8 +123,8 @@ def main():
     args = parser.parse_args()
     check_tools()
     # The device tests refuse to start over this record. Say so before booting anything.
-    require(not recovery().exists(), f'{recovery()} is left from a device test that was cut short. '
-            'Check it as docs/DEVICE-TESTING.md describes, then delete it.')
+    require(not recovery().exists(), f'{recovery()} belongs to a running or interrupted device test. '
+            'Wait for it to finish or follow the recovery steps in docs/DEVICE-TESTING.md.')
     root = sdk().resolve()
     abi = {('Darwin', 'arm64'): 'arm64-v8a', ('Linux', 'x86_64'): 'x86_64'}.get(
         (platform.system(), platform.machine()))
@@ -144,11 +146,7 @@ def main():
             env['AVDMANAGER_OPTS'] = shlex.quote(f'-Dcom.android.sdkmanager.toolsdir={root}/cmdline-tools/latest')
         subprocess.run([manager, 'create', 'avd', '-n', name, '-k', image, '--device', 'pixel_6'],
                        env=env, input=b'no\n', check=True, timeout=90)
-        port = free_port(serials)
-        try:
-            exercise(emulator, name, port, args.screen, env)
-        finally:
-            forget(f'emulator-{port}')
+        exercise(emulator, name, free_port(serials), args.screen, env)
 
 
 if __name__ == '__main__':

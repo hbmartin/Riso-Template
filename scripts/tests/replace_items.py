@@ -74,20 +74,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import PROJECT.R
 import PROJECT.foundation.Destination
+import PROJECT.foundation.DraftTextField
 import PROJECT.foundation.EditorActions
 import PROJECT.foundation.EditorState
 import PROJECT.foundation.ListPane
-import PROJECT.foundation.limitNote
-import PROJECT.foundation.textLimit
 import me.haroldmartin.riso.RisoButton
 import me.haroldmartin.riso.RisoListItem
 import me.haroldmartin.riso.RisoPagedColumn
 import me.haroldmartin.riso.RisoSwitchRow
-import me.haroldmartin.riso.RisoTextField
 import me.haroldmartin.riso.RisoTheme
-
-private val titleLimit = textLimit(NAME_LIMIT)
-private val stepsLimit = textLimit(DESCRIPTION_LIMIT)
 
 @Composable
 internal fun TaskRows(state: EditorState<Task>, actions: EditorActions<Task>, pane: ListPane) {
@@ -121,13 +116,12 @@ internal fun TaskRows(state: EditorState<Task>, actions: EditorActions<Task>, pa
 internal fun TaskFields(task: Task, isEnabled: Boolean, onEdit: (Task) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.medium)) {
         Text(stringResource(R.string.edit_task), style = RisoTheme.typography.heading)
-        RisoTextField(
+        DraftTextField(
             value = task.title,
             modifier = Modifier.testTag("name"),
             label = stringResource(R.string.task_title),
-            supportingText = limitNote(task.title, NAME_LIMIT),
+            max = NAME_LIMIT,
             enabled = isEnabled,
-            inputTransformation = titleLimit,
             onValueChange = { onEdit(task.copy(title = it)) },
         )
         RisoSwitchRow(
@@ -135,12 +129,12 @@ internal fun TaskFields(task: Task, isEnabled: Boolean, onEdit: (Task) -> Unit) 
             enabled = isEnabled,
             onCheckedChange = { onEdit(task.copy(isDone = it)) },
         ) { Text(stringResource(R.string.completed)) }
-        RisoTextField(
+        DraftTextField(
             value = task.steps,
+            modifier = Modifier.testTag("description"),
             label = stringResource(R.string.steps),
-            supportingText = limitNote(task.steps, DESCRIPTION_LIMIT),
+            max = DESCRIPTION_LIMIT,
             enabled = isEnabled,
-            inputTransformation = stepsLimit,
             onValueChange = { onEdit(task.copy(steps = it)) },
         )
     }

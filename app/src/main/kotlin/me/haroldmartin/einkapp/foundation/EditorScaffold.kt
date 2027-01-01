@@ -25,6 +25,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import me.haroldmartin.einkapp.R
+import me.haroldmartin.riso.RisoBanner
 import me.haroldmartin.riso.RisoButton
 import me.haroldmartin.riso.RisoButtonEmphasis
 import me.haroldmartin.riso.RisoDialog
@@ -72,6 +73,7 @@ internal fun <T : Record> EditorScaffold(
         modifier = Modifier.imePadding(),
         activePane = if (draft == null) RisoPane.Primary else RisoPane.Secondary,
         scrollPanes = false,
+        topBar = draftRecoveryBar(state),
         primaryPane = {
             Column(
                 Modifier.fillMaxSize().activatePane {
@@ -102,6 +104,13 @@ internal fun <T : Record> EditorScaffold(
     )
     if (state.isPromptOpen) LeavePrompt(actions, draft?.isValid == true)
 }
+
+private fun draftRecoveryBar(state: EditorState<*>): (@Composable () -> Unit)? =
+    if (state.load == Load.Ready && state.session.isDraftRecoveryFailed) {
+        { RisoBanner(message = stringResource(R.string.draft_recovery_failed)) }
+    } else {
+        null
+    }
 
 @Composable
 private fun <T : Record> EditorControls(state: EditorState<T>, actions: EditorActions<T>) {

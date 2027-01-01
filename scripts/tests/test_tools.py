@@ -370,6 +370,7 @@ versionName = "1.1" // Release tag
 
     def test_interrupted_install_keeps_pending(self):
         self.check_failed_install(KeyboardInterrupt(), pending=True)
+        self.check_failed_install(KeyboardInterrupt(), pending=True, emulator_avd='risoavd-fixture')
 
     def test_recovery_without_hard_links_still_requires_exclusive_creation(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -410,8 +411,9 @@ versionName = "1.1" // Release tag
         self.assertIn(output, caught.exception.output)
         self.check_failed_install(caught.exception, pending=False)
 
-    def check_failed_install(self, error, pending):
+    def check_failed_install(self, error, pending, emulator_avd=None):
         packages = ['a.b.sandbox', 'a.b.sandbox.test']
+        owner = {'emulator_avd': emulator_avd} if emulator_avd is not None else {}
         for index, package in enumerate(packages):
             with self.subTest(package=package), tempfile.TemporaryDirectory() as folder:
                 recovery = Path(folder) / 'sandbox-install.json'
@@ -420,7 +422,7 @@ versionName = "1.1" // Release tag
                 def install(artifact):
                     pending = packages[len(calls)]
                     self.assertEqual(json.loads(recovery.read_text()),
-                                     {'serial': 'demo', 'installed': calls, 'pending': pending})
+                                     {'serial': 'demo', 'installed': calls, 'pending': pending, **owner})
                     if pending == package:
                         raise error
                     calls.append(pending)
@@ -437,14 +439,14 @@ versionName = "1.1" // Release tag
                     patch.object(device.Device, 'adb', return_value='Success') as adb,
                 ):
                     with self.assertRaises(type(error)):
-                        device.Device('demo').test({})
+                        device.Device('demo').test({}, emulator_avd=emulator_avd)
                     if index == 0:
                         adb.assert_not_called()
                     else:
                         adb.assert_called_once_with('uninstall', packages[0])
                 if pending:
                     self.assertEqual(json.loads(recovery.read_text()),
-                                     {'serial': 'demo', 'installed': [], 'pending': package})
+                                     {'serial': 'demo', 'installed': [], 'pending': package, **owner})
                 else:
                     self.assertFalse(recovery.exists())
 
