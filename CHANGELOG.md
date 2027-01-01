@@ -12,6 +12,8 @@ Generated apps record the template version in `.riso.json`. The newest heading h
 - Host checks support JDK 21 discovery, summary output, optional parallel tests and per-test time limits. The preview checks use a small measured tolerance. Custom Detekt rules inherit their published options with documented exceptions.
 - Run the ordered device tests with `./scripts/emulator-test.sh` or install named debug copies with `./scripts/install-debug.sh --serial SERIAL --copy NAME`.
 - An interrupted `./scripts/emulator-test.sh` waits for the tests to uninstall and removes its own install record. The scripts ask a `java` launcher on `PATH` for its JDK, and `--summary` ends a failed run with the last lines it had hidden.
+- Setup stops instead of deleting notes written inside the `AGENTS.md` setup block, and titles that file with the app name.
+- Agents draft upstream issues and file them only after the user approves.
 
 ## 0.2.0
 

@@ -2,10 +2,11 @@
   "schema": 1,
   "version": "0.3.0",
   "intro": "d07f5fc2161cc3665589b1853a1af594f7c27bb41574a4bbc1574472a87b363d",
+  "agent_setup": "1553e21adb169f2fd332cd5cfb4c5105934ab87c1277b1d59ec232c91e0991eb",
   "files": {
     ".github/workflows/template.yml": "9328d8621a930be15e709bf27c5d35e7736799e0cd40905d106870fabca6ae51",
-    "AGENTS.md": "be93b78f00338ca9efb5f03f34db5174593eaad73c189356edc9f3313c5d2d40",
-    "CHANGELOG.md": "2feac7316e69034fde9bbc2fd3b7c1b7bd6cbb0757deeb483583595bff03cafd",
+    "AGENTS.md": "7d0ad3a060b24591942c30aad620325a5185fa2c479313133790293772824888",
+    "CHANGELOG.md": "d7a79a74221112cc7b67d4d506d6446a3237e8a79df04ab8760e910887fb1844",
     "README.md": "69e040b915409b9a2d2c963ca56ed28761cddfb1fa05ff6d246ca4a6234bf339",
     "app/build.gradle.kts": "73c1459991495d37427642d99eb53ec057ed10c1b5bb0b5a4e21a34a4d1e4cd2",
     "app/src/androidTest/kotlin/me/haroldmartin/einkapp/RestartTest.kt": "2b822953b6c96221e2567a88882696ec95cbac6bacfd191db863e9e87576ed4c",
@@ -34,11 +35,11 @@
     "app/src/test/kotlin/me/haroldmartin/einkapp/testing/Fixtures.kt": "3928d4cf16af2b47900da2fbd400157635ed40e55a1349356fd7c4188dbea315",
     "app/src/test/kotlin/me/haroldmartin/einkapp/testing/MemorySettings.kt": "5e79c9319550bb57399378640ff11cd6f043c60c9fb31750394627be81f8efe6",
     "scripts/init-project.sh": "4bd8302a6d838433d1941d04cfbaf01696910a7dceb30583aed7353faa4cf31b",
-    "scripts/init_project.py": "aa6ed1e332295681e0dddf38e49132f9d0f528e36e1edbe6319ca22cb78c95e3",
-    "scripts/record-template.py": "17fc854fdbf4f0775060fdbc542b95fb9fdc8209a965cb7cbe5691ab9f3dbcfd",
+    "scripts/init_project.py": "1e30bee035113590badfb7ac9dbb545a2a0ac047787be6d18a638ef087373b72",
+    "scripts/record-template.py": "d166da30c5498e35fa32cc1bfdbd87552ec457ba40eaf5db7d0e4e84d4c411f7",
     "scripts/test-template.sh": "869cc4c4cd03bd1f1ceb2a78bf9f11f3212e7c929f9974d6665e04900f18d2fe",
     "scripts/tests/replace_items.py": "4d013bbb2fe76a8071f6ab952f882b1224df056cb3a68ec640158f88b4baf108",
-    "scripts/tests/test_init.py": "1854746a7867361016013a9ed947f7be13e51a9ee93913fe4727cbacc5587d25",
+    "scripts/tests/test_init.py": "9795d8a120b42bdc16d56607fa2121b400bbf143b267715e9ac24cff628e95ea",
     "settings.gradle.kts": "dc56bb071cc1fdf6121c3b0a33e1a2de68ddbb91c7e31dea69a8918951b971b7"
   }
 }

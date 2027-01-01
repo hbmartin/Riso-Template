@@ -116,6 +116,29 @@ class InitializerTest(unittest.TestCase):
             if path.is_file():
                 self.assertNotRegex(path.read_text(), 'init[-_]project|test-template', path)
 
+    def test_agent_instructions_take_the_app_name(self):
+        shipped = init.AGENTS.read_bytes()
+        body = shipped.split(b'<!-- end template setup -->\n\n', 1)[1]
+        title = "# L'été &amp; Ink\n\n".encode()
+        for newline in (b'\n', b'\r\n'):
+            init.AGENTS.write_bytes(shipped.replace(b'\n', newline))
+            rendered = init.plan(NAME, PACKAGE)[init.AGENTS][1]
+            self.assertEqual(rendered, (title + body).replace(b'\n', newline))
+        self.assertTrue(init.plan(NAME, PACKAGE)[init.README][1].startswith(title))
+
+    def test_edits_inside_agent_setup_are_not_discarded(self):
+        original = init.AGENTS.read_text()
+        end = '<!-- end template setup -->'
+        init.AGENTS.write_text(original.replace(end, '- Ask before changing payments.\n\n' + end))
+        before = snapshot()
+        for args in (ARGS + ['--dry-run'], ARGS):
+            self.assertIn('Edited AGENTS.md template setup', self.cli(args, success=False))
+        self.assertEqual(snapshot(), before)
+        init.AGENTS.write_text(original.replace(end, end + '\n- Ask before changing payments.'))
+        self.cli()
+        self.assertIn('- Ask before changing payments.', init.AGENTS.read_text())
+        self.assertNotIn('Set up a new app', init.AGENTS.read_text())
+
     def test_invalid_input(self):
         for name, package in [('', PACKAGE), (' ', PACKAGE), (NAME, 'org.class.app'), (NAME, 'Org.test'),
                               (NAME, '../escape'), (NAME, 'org..app'), (NAME, init.BASE),
