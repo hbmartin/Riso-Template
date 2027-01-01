@@ -13,6 +13,9 @@ import kotlinx.serialization.json.Json
 
 private const val SESSION = "editor.session"
 
+// Leave room in the shared Binder buffer, even if every character in a 10,000-character field needs a JSON escape.
+private const val MAX_SESSION_LENGTH = 64 * 1024
+
 // New IDs stay below this, so every JSON reader keeps them exact.
 private const val ID_LIMIT = 1L shl 53
 
@@ -39,7 +42,23 @@ internal class EditorModel<T : Record>(
     }
 
     private fun publish(next: Session<T>, data: EditorState<T> = current.value) {
-        saved[SESSION] = Json.encodeToString(codec, next)
+        val encoded = Json.encodeToString(codec, next)
+        saved[SESSION] = if (encoded.length <= MAX_SESSION_LENGTH) {
+            encoded
+        } else {
+            val draft = checkNotNull(next.draft)
+            val original = data.records.find { it.id == draft.id }
+            Json.encodeToString(
+                codec,
+                next.copy(
+                    draft = null,
+                    pending = null,
+                    isSaveFailed = false,
+                    reopenDraftId = draft.id,
+                    isDraftRecoveryFailed = next.isDraftRecoveryFailed || draft != original,
+                ),
+            )
+        }
         current.value = data.copy(session = next)
     }
 
@@ -53,7 +72,9 @@ internal class EditorModel<T : Record>(
             try {
                 val records = store.read()
                 val incoming = session.incomingId
-                publish(session.copy(incomingId = null), EditorState(records = records, load = Load.Ready))
+                val draft = session.reopenDraftId?.let { id -> records.find { it.id == id } } ?: session.draft
+                val next = session.copy(draft = draft, incomingId = null, reopenDraftId = null)
+                publish(next, EditorState(records = records, load = Load.Ready))
                 if (incoming != null) navigate(Destination.Open(incoming))
             } catch (_: IOException) {
                 current.value = current.value.copy(load = Load.Failed)
@@ -107,7 +128,7 @@ internal class EditorModel<T : Record>(
     override fun edit(value: T) {
         val data = current.value
         if (value.id == session.draft?.id && !data.isSaving && !data.isPromptOpen) {
-            publish(session.copy(draft = value))
+            publish(session.copy(draft = value, isDraftRecoveryFailed = false))
         }
     }
 

@@ -7,6 +7,7 @@
     <string name="item_name">Name</string>
     <string name="description">Description</string>
     <string name="limit_reached">Character limit reached: %1$d.</string>
+    <string name="limit_rejected">Text was too long. The character limit is %1$d.</string>
     <string name="save">Save</string>
     <string name="saving">Saving…</string>
     <string name="cancel">Cancel</string>
@@ -15,6 +16,7 @@
     <string name="loading">Loading…</string>
     <string name="items_failed">Could not read your items. Your data is unchanged.</string>
     <string name="save_failed">Could not save. Your changes are still here.</string>
+    <string name="draft_recovery_failed">Unfinished changes were too large to restore.</string>
     <string name="settings">Settings</string>
     <string name="theme">Theme</string>
     <string name="system">System</string>

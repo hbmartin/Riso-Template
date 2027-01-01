@@ -33,6 +33,8 @@ internal data class Session<T>(
     val pending: Destination? = null,
     val incomingId: Long? = null,
     val isSaveFailed: Boolean = false,
+    val reopenDraftId: Long? = null,
+    val isDraftRecoveryFailed: Boolean = false,
 )
 
 internal enum class Load { Loading, Failed, Ready }

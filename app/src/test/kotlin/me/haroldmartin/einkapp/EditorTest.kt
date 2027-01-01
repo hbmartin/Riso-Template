@@ -6,6 +6,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.haroldmartin.einkapp.foundation.Destination
 import me.haroldmartin.einkapp.foundation.Load
+import me.haroldmartin.einkapp.items.DESCRIPTION_LIMIT
 import me.haroldmartin.einkapp.items.Item
 import me.haroldmartin.einkapp.items.ItemSerializer
 import me.haroldmartin.einkapp.items.saving
@@ -164,6 +165,44 @@ class EditorTest {
         assertEquals(draft, restored.state.value.session.draft)
         restored.save()
         assertEquals(listOf(pencil, ruler, draft), store.records)
+    }
+
+    @Test(timeout = 30_000)
+    fun oversizedDraftReopensTheSavedRecord() {
+        val legacyText = "x".repeat(70_000)
+        val legacy = Item(pencil.id, "Pencil", legacyText)
+        val legacyStore = MemoryRecords(listOf(legacy))
+        val first = testEditor(legacyStore, handle)
+        first.navigate(Destination.Open(legacy.id))
+        val snapshot = SavedStateHandle(handle.keys().associateWith { handle.get<String>(it) })
+        val unchanged = testEditor(legacyStore, snapshot)
+        assertEquals(legacy, unchanged.state.value.session.draft)
+        assertFalse(unchanged.state.value.session.isDraftRecoveryFailed)
+
+        val draft = Item(legacy.id, "Charcoal", legacyText.dropLast(20))
+        first.edit(draft)
+        first.navigate(Destination.Home)
+        assertTrue(first.state.value.isPromptOpen)
+        assertEquals(draft, first.state.value.session.draft)
+        val restored = testEditor(legacyStore, handle)
+        assertEquals(legacy, restored.state.value.session.draft)
+        assertTrue(restored.state.value.session.isDraftRecoveryFailed)
+        assertFalse(restored.state.value.isPromptOpen)
+        assertEquals(listOf(legacy), legacyStore.records)
+        assertEquals(0, legacyStore.attempts)
+    }
+
+    @Test(timeout = 30_000)
+    fun draftWithinTheLimitRestoresEvenWithJsonEscapes() {
+        val first = testEditor(store, handle)
+        first.navigate(Destination.Open(pencil.id))
+        val draft = Item(pencil.id, "Charcoal", "\u0001".repeat(DESCRIPTION_LIMIT))
+        first.edit(draft)
+        first.navigate(Destination.Open(ruler.id))
+        val restored = testEditor(store, handle)
+        assertEquals(draft, restored.state.value.session.draft)
+        assertTrue(restored.state.value.isPromptOpen)
+        assertFalse(restored.state.value.session.isDraftRecoveryFailed)
     }
 
     @Test(timeout = 30_000)

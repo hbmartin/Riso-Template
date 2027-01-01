@@ -1,16 +1,21 @@
 package me.haroldmartin.einkapp
 
+import android.os.Bundle
+import android.os.Parcel
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
@@ -23,13 +28,22 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import me.haroldmartin.einkapp.foundation.Destination
+import me.haroldmartin.einkapp.items.DESCRIPTION_LIMIT
 import me.haroldmartin.einkapp.items.Item
 import me.haroldmartin.einkapp.items.NAME_LIMIT
 import me.haroldmartin.einkapp.testing.MemoryRecords
@@ -47,11 +61,12 @@ import org.robolectric.util.ReflectionHelpers.ClassParameter
 @RunWith(AndroidJUnit4::class)
 class ItemsTest {
     private val nameField = hasSetTextAction() and hasTestTag("name")
+    private val descriptionField = hasSetTextAction() and hasTestTag("description")
 
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
 
-    private fun show(store: MemoryRecords) {
-        val model = ui.runOnIdle { testEditor(store) }
+    private fun show(store: MemoryRecords, saved: SavedStateHandle = SavedStateHandle()) {
+        val model = ui.runOnIdle { testEditor(store, saved) }
         ui.setContent {
             val state by model.state.collectAsState()
             App(state = readySettings, onUpdate = {}, onRetry = {}, editor = state, actions = model)
@@ -103,10 +118,82 @@ class ItemsTest {
         ui.onNode(nameField).performScrollTo().performTextReplacement("n".repeat(NAME_LIMIT + 1))
         ui.onNode(nameField and hasText("n", substring = true)).assertDoesNotExist()
         ui.onAllNodes(note).assertCountEquals(0)
+        val rejectedName = SemanticsMatcher.expectValue(
+            SemanticsProperties.Error,
+            "Text was too long. The character limit is $NAME_LIMIT.",
+        )
+        ui.onNode(nameField).assert(rejectedName)
         ui.onNode(nameField).performTextReplacement("n".repeat(NAME_LIMIT))
         ui.onNode(nameField and hasText("n".repeat(NAME_LIMIT))).assertExists()
         ui.onNode(nameField).assert(SemanticsMatcher.expectValue(SemanticsProperties.MaxTextLength, NAME_LIMIT))
+        ui.onNode(nameField and rejectedName).assertDoesNotExist()
         ui.onAllNodes(note).onFirst().assertExists()
+
+        val rejectedDescription = SemanticsMatcher.expectValue(
+            SemanticsProperties.Error,
+            "Text was too long. The character limit is $DESCRIPTION_LIMIT.",
+        )
+        ui.onNode(descriptionField).performScrollTo().performTextReplacement("x".repeat(DESCRIPTION_LIMIT + 1))
+        ui.onNode(descriptionField).assert(rejectedDescription)
+        ui.onNode(descriptionField).performTextReplacement("Short description")
+        ui.onNode(descriptionField and hasText("Short description")).assertExists()
+        ui.onNode(descriptionField and rejectedDescription).assertDoesNotExist()
+    }
+
+    @Test(timeout = 30_000)
+    fun legacyDescriptionCanBeShortened() {
+        val legacyText = "x".repeat(DESCRIPTION_LIMIT + 2)
+        show(MemoryRecords(listOf(Item(1, "Pencil", legacyText))))
+        ui.onNodeWithText("Pencil").performClick()
+        val shortened = legacyText.dropLast(1)
+        ui.onNode(descriptionField).performScrollTo().performTextReplacement(shortened)
+        ui.onNode(descriptionField and hasText(shortened)).assertExists()
+    }
+
+    @Test(timeout = 30_000)
+    fun oversizedDraftRecoveryShowsANotice() {
+        val store = MemoryRecords(listOf(Item(1, "Pencil")))
+        val handle = SavedStateHandle()
+        ui.runOnIdle {
+            val model = testEditor(store, handle)
+            model.navigate(Destination.Open(1))
+            model.edit(Item(1, "Draft", "x".repeat(70_000)))
+        }
+        show(store, handle)
+        ui.onNodeWithText("Unfinished changes were too large to restore.").assertIsDisplayed()
+        ui.onNode(nameField and hasText("Pencil")).assertExists()
+    }
+
+    @Test(timeout = 30_000)
+    fun longUndoHistoryStaysOutOfSavedState() {
+        show(MemoryRecords())
+        ui.onNodeWithText("Add item").performClick()
+        ui.onNode(nameField).performSemanticsAction(SemanticsActions.RequestFocus).assertIsFocused()
+        ui.onNode(nameField).performTextInput("Pencil")
+        ui.onNode(nameField and hasText("Pencil")).assertExists()
+        ui.onNode(nameField).performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Z) } }
+        ui.onNode(nameField and hasText("Pencil")).assertDoesNotExist()
+
+        ui.onNode(descriptionField).performScrollTo()
+        val first = "a".repeat(DESCRIPTION_LIMIT)
+        val second = "b".repeat(DESCRIPTION_LIMIT)
+        repeat(32) { index ->
+            ui.onNode(descriptionField).performTextReplacement(if (index % 2 == 0) first else second)
+        }
+        ui.onNode(descriptionField and hasText(second)).assertExists()
+
+        val bytes = ui.runOnIdle {
+            val bundle = Bundle()
+            InstrumentationRegistry.getInstrumentation().callActivityOnSaveInstanceState(ui.activity, bundle)
+            val parcel = Parcel.obtain()
+            try {
+                bundle.writeToParcel(parcel, 0)
+                parcel.dataSize()
+            } finally {
+                parcel.recycle()
+            }
+        }
+        assertTrue("Activity saved state used $bytes bytes", bytes < 128 * 1024)
     }
 
     @Test(timeout = 30_000)
