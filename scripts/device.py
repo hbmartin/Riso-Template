@@ -181,9 +181,9 @@ class Device:
             if pending is None:
                 recovery.unlink()
 
-    def launch(self):
+    def launch(self, copy=None):
         base, namespace, _, _ = coordinates()
-        package = base + '.debug'
+        package = base + '.debug' + ('.copy.' + copy if copy else '')
         apk = apk_in('debug')
         badging, _ = inspect(apk, package)
         require(f"launchable-activity: name='{namespace}.MainActivity'" in badging, 'Unexpected launcher')
@@ -199,14 +199,19 @@ def main():
     parser.add_argument('--serial', required=True)
     parser.add_argument('--enable-sandbox', action='store_true',
                         help='Enable only newly installed test packages on devices that freeze new apps')
+    parser.add_argument('--copy', help='Named side-by-side debug install, e.g. paper')
     args = parser.parse_args()
+    if args.copy is not None:
+        require(args.command == 'install' and re.fullmatch('[a-z][a-z0-9]{0,15}', args.copy),
+                'Use --copy only for installs with 1–16 lowercase letters or digits, starting with a letter.')
     require(not args.enable_sandbox or args.command == 'test', '--enable-sandbox is for device tests only')
     check_tools()
     device = Device(args.serial)
     info = device.preflight()
     if args.command == 'install':
-        gradle(':app:assembleDebug')
-        device.launch()
+        options = [f'-PdebugCopy={args.copy}'] if args.copy else []
+        gradle(*options, ':app:assembleDebug')
+        device.launch(args.copy)
     else:
         gradle('-PisolatedDeviceTest', ':app:assembleDebug', ':app:assembleDebugAndroidTest')
         device.test(info, args.enable_sandbox)

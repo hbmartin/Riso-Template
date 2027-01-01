@@ -4,6 +4,9 @@ cd "$(dirname "$0")/.."
 export PYTHONDONTWRITEBYTECODE=1
 python3 -m unittest discover -s scripts/tests -p test_init.py -v
 if [[ ${1:-} != --build ]]; then exit 0; fi
+source_root=$PWD
+JAVA_HOME=$(python3 scripts/jdk.py)
+export JAVA_HOME
 workspace=$(mktemp -d)
 trap 'rm -rf "$workspace"' EXIT
 sdk_path() {
@@ -20,7 +23,6 @@ generate() (
     scripts/init-project.sh --name "$1" --package "$2" "${@:3}"
     scripts/verify.sh
     python3 - "$1" "$2" <<'PY'
-from pathlib import Path
 import os
 import re
 import sys
@@ -35,16 +37,11 @@ require(f"application-label:'{label}'" in badging.splitlines(), 'Unexpected app 
 test_xml = inspect(apk_in('androidTest/debug'), package + '.debug.test')[1]
 require(re.findall(r'android:targetPackage[^=]*="([^"]+)"', test_xml) == [package + '.debug'],
         'Unexpected debug test target')
-
-if package == 'me.example.fieldnotes':
-    home = Path('app/src/main/kotlin', *package.split('.'), 'Home.kt')
-    text = home.read_text().replace('import androidx.compose.ui.res.stringResource\n', '')
-    welcome = 'Text(stringResource(R.string.welcome))'
-    require(text.count(welcome) == 1, 'Update the feature replacement test')
-    home.write_text(text.replace(welcome, 'Text("No notes yet")'))
 PY
     if [[ $2 == me.example.fieldnotes ]]; then
-        ./gradlew :app:assembleDebug :app:testDebugUnitTest
+        python3 "$source_root/scripts/tests/replace_items.py"
+        ./gradlew :app:updateDebugScreenshotTest
+        scripts/verify.sh
     fi
 )
 generate "Field Notes" me.example.fieldnotes
@@ -53,4 +50,4 @@ ln -s "$(sdk_path)" "$workspace/sdk"
 # Do not prefix a function call with these assignments. Bash can reveal an
 # older exported value when the function unsets a temporary assignment.
 export ANDROID_HOME="$workspace/sdk" ANDROID_SDK_ROOT="$workspace/sdk"
-generate "L'été & Ink" org.example.paper.reader --sample empty
+generate "L'été & Ink" org.example.paper.reader

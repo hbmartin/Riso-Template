@@ -1258,22 +1258,13 @@ Compose:
   ViewModelInjection:
     active: true
 
+# Inherit option defaults from the pinned rules. Only override template policy here.
+# Test doubles need mutable state and host tests may bridge suspending code off the UI thread.
 HbmartinRuleSet:
   AvoidEnumValueOf:
     active: true
   AvoidFirstOrLastOnList:
     active: true
-    methods:
-      - 'first'
-      - 'last'
-      - 'single'
-      - 'elementAt'
-      - 'reduce'
-      - 'reduceRight'
-      - 'max'
-      - 'min'
-      - 'maxBy'
-      - 'minBy'
   AvoidGlobalScope:
     active: true
   AvoidMapGetValue:
@@ -1281,42 +1272,21 @@ HbmartinRuleSet:
   AvoidMutableCollections:
     active: true
     excludes: ['**/test/**', '**/androidTest/**']
-    allowPrivateAndLocal: false
   AvoidToIntOrThrowingConversions:
     active: true
-    methods:
-      - 'toInt'
-      - 'toLong'
-      - 'toShort'
-      - 'toByte'
-      - 'toDouble'
-      - 'toFloat'
-      - 'toUInt'
-      - 'toULong'
-      - 'toUShort'
-      - 'toUByte'
-      - 'toBigDecimal'
-      - 'toBigInteger'
-      - 'toBooleanStrict'
   AvoidVarsExceptWithDelegate:
     active: true
     excludes: ['**/test/**', '**/androidTest/**']
-    allowedDelegates:
-      - 'remember\w*'
-      - 'mutableState\w*'
   DontForceCast:
     active: true
   MutableTypeShouldBePrivate:
     active: true
-    allowedTypes: []
   NoCallableReferenceToJavaClass:
     active: true
   NoCallbacksInFunctions:
     active: true
+    # Compose screens expose user actions as callbacks.
     ignoreAnnotated: ['Composable']
-    allowExtensions: true
-    allowReceivers: true
-    allowInline: false
   NoClickableAfterClearSemantics:
     active: true
   NoDeferredResultInPublicApi:
@@ -1327,8 +1297,6 @@ HbmartinRuleSet:
     active: true
   NoLateinitVar:
     active: true
-    allowedAnnotations: []
-    excludes: ['**/AppContainer.kt']
   NoMissingRememberKeys:
     active: true
   NoNotNullOperator:

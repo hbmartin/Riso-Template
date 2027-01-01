@@ -1,5 +1,19 @@
 # Testing on e-ink and emulators
 
+## Run on a disposable emulator
+
+Use an Apple Silicon Mac or x86-64 Linux host with hardware virtualization. Install Android command-line tools, the Emulator package and a default API 37.0 system image through SDK Manager. Select arm64-v8a on the Mac or x86_64 on Linux. The command checks installed packages and leaves license acceptance and SDK installation to you.
+
+```sh
+./scripts/emulator-test.sh
+./scripts/emulator-test.sh --screen wide
+./scripts/emulator-test.sh --screen tall
+```
+
+Each invocation creates a temporary AVD and waits up to five minutes for it to boot. It checks the AVD name before running the ordered sandbox tests. Wide and tall profiles use double-size text. The runner stops its own process and deletes the temporary AVD on completion or failure. Inspect `build/reports/emulator.log` if startup fails. CI also passes `--api 29` with a matching x86_64 image. Quick and full verification never start an emulator.
+
+## Select an existing target
+
 Use an unlocked, authorized Android device or disposable emulator at API 29 or newer. Leave at least 150 MiB free in device data storage. Select the exact serial from the first command and substitute it for `SERIAL`.
 
 ```sh
@@ -10,14 +24,23 @@ adb devices -l
 
 The install helper builds and launches the ID ending in `.debug`. It requests an in-place install and preserves its data. A signature mismatch stops installation. Recover the original debug key or choose a fresh emulator. The helper never uninstalls a conflicting app.
 
+To compare builds, install a named copy of each revision on the same device.
+
+```sh
+./scripts/install-debug.sh --serial SERIAL --copy morning
+./scripts/install-debug.sh --serial SERIAL --copy night
+```
+
+Use 1–16 lowercase letters or digits starting with a letter. The copies are labeled `morning (debug)` and `night (debug)`, with IDs ending in `.debug.copy.morning` and `.debug.copy.night`. Give each a different theme and item. Reinstall one with the same name and check that both keep their own data. The ordinary debug, sandbox and release IDs stay the same.
+
 Some e-readers automatically freeze newly installed apps. If the test cannot resolve its launcher on such a device, keep the screen awake and use `./scripts/device-test.sh --serial SERIAL --enable-sandbox`. This waits for the install policy to settle and enables disabled packages only among the two temporary packages installed by the current run. It leaves the device-wide freeze policy and existing apps alone.
 
 ## What the automated test does
 
 The device helper builds with `-PisolatedDeviceTest`, which replaces `.debug` with `.sandbox` for this invocation. Release always uses the base ID. The helper checks APK identities and the AndroidJUnitRunner target, then refuses either pre-existing sandbox package. It installs only `.sandbox` and `.sandbox.test`. Run one device test at a time per checkout. Use the helper for this test because invoking individual cases out of order skips the setup.
 
-1. Start with System and hardware paging enabled. Save Ink and switch paging off. Observe the saved selections, recreate the activity and check the route and settings.
-2. End the first instrumentation process, force-stop the sandbox and start a separate instrumentation invocation. Verify both preferences, capture the app's Settings surface and use Back to reach Home.
+1. Add Pencil and Ruler. Recreate the list and an unfinished edit. Request Ruler while editing Pencil, recreate the prompt, cancel and save the renamed item. Start with System and hardware paging enabled. Save Ink and switch paging off. Observe the saved selections, recreate the activity and check the route and settings.
+2. End the first instrumentation process, force-stop the sandbox and start a separate instrumentation invocation. Verify both saved items and both preferences, capture the app's Settings surface and use Back to reach Home.
 3. Require a complete pass for each named test. Save device information, test results and the synthetic screenshot in `build/reports/device/`. The serial is for local selection only. Review any new fixture data before sharing reports.
 4. Remove the test APK and sandbox installed by this run. Preserve ordinary debug and release installations.
 
@@ -29,6 +52,8 @@ An install recorded as `pending` may have completed before ADB lost contact. The
 
 Run on an API 29 phone, an API 37 phone and a wide window. Include a real BOOX Note Air4 C before a template release. Use an offline device with synthetic data. Record the build, OS, window size, density, font scale, navigation mode, e-ink refresh mode and observed behavior. A screenshot cannot establish refresh quality or ghosting.
 
+- Put enough records in the list to fill several pages. Open a long description. Touch the list and press Page Down, then touch the editor and press a volume key. Only the chosen pane moves. Repeat with keyboard focus and after resizing. Check that volume passes through at the boundary, while typing, with a prompt open and with hardware paging off.
+- Rotate while the unsaved changes prompt is open. Cancel should leave the edited text intact. Discard should continue to the requested destination. Check that a failed save retains the draft and a successful retry continues once.
 - Cold-start with both system palettes. Inspect the splash, background, bar contrast and any flash when a stored override differs. Confirm static content stops redrawing. Check small launcher icons on both backgrounds.
 - Use Settings, Back, rotation, split screen, gesture and three-button navigation. At 200% text size, wrap labels, reach the last action and check the page buttons where space permits. Repeat in RTL. If the feature uses a keyboard, check access to actions while the IME is visible.
 - Focus Ink with the keyboard or D-pad and press Enter. Check that the row keeps focus through the save, the other controls stay legible and the next directional key moves from Ink.

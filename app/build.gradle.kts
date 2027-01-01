@@ -1,7 +1,11 @@
+import com.android.compose.screenshot.tasks.PreviewScreenshotValidationTask
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+import java.time.Duration
 
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.detekt)
     alias(libs.plugins.screenshot)
@@ -12,6 +16,11 @@ android {
     lint.warningsAsErrors = true
     testOptions.unitTests.isIncludeAndroidResources = true
     testOptions.unitTests.all { test ->
+        // Only host unit tests. Screenshot and ordered device tasks have different lifetimes.
+        test.timeout.set(Duration.ofMinutes(15))
+        test.maxParallelForks = providers.gradleProperty("hostTestWorkers").orNull?.toInt()?.also {
+            require(it in 1..4) { "hostTestWorkers must be between 1 and 4" }
+        } ?: 1
         // Robolectric downloads its Android runtime outside Gradle's repositories.
         providers.gradleProperty("mavenCentralMirror").orNull?.let { mirror ->
             test.systemProperty("robolectric.dependency.repo.url", mirror)
@@ -27,6 +36,7 @@ android {
 
     defaultConfig {
         applicationId = "me.haroldmartin.einkapp"
+        manifestPlaceholders["launcherLabel"] = "@string/app_name"
         minSdk = 29
         targetSdk = 37
         versionCode = 1
@@ -39,7 +49,19 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix = if (providers.gradleProperty("isolatedDeviceTest").isPresent) ".sandbox" else ".debug"
+            val sandbox = providers.gradleProperty("isolatedDeviceTest").isPresent
+            val copy = providers.gradleProperty("debugCopy").orNull
+            if (copy != null) {
+                require(!sandbox && copy.matches(Regex("[a-z][a-z0-9]{0,15}"))) {
+                    "Use a short lowercase debugCopy name outside device tests"
+                }
+                manifestPlaceholders["launcherLabel"] = "$copy (debug)"
+            }
+            applicationIdSuffix = when {
+                sandbox -> ".sandbox"
+                copy != null -> ".debug.copy.$copy"
+                else -> ".debug"
+            }
         }
         release {
             isMinifyEnabled = true
@@ -70,6 +92,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.datastore.core.android)
+    implementation(libs.kotlinx.serialization.json)
     implementation(libs.riso.compose)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.foundation)
@@ -104,4 +128,9 @@ detekt {
 
 tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
     jvmTarget = JavaVersion.VERSION_21.toString()
+}
+
+// PixelPerfect counts changed pixels. Allow 1–2 at the reviewed preview sizes.
+tasks.withType<PreviewScreenshotValidationTask>().configureEach {
+    testEngineInput.threshold = 0.0000006f
 }

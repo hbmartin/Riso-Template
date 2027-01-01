@@ -1,6 +1,6 @@
 # Developing your app
 
-Open the repository root in Android Studio. Choose JDK 21 for Gradle in the IDE and point `JAVA_HOME` and your shell `PATH` to the same JDK. Use the checked-in Gradle wrapper. No sibling checkout or local Maven publication is needed.
+Open the repository root in Android Studio. Choose JDK 21 for Gradle in the IDE. For direct wrapper commands, set `JAVA_HOME` to JDK 21. The scripts check the configured JDK and common installation paths on macOS and Linux. They change only their own process environment. Run `python3 -B scripts/jdk.py` to see the selected directory. Use the checked-in Gradle wrapper. No sibling checkout or local Maven publication is needed.
 
 ## Prepare a machine
 
@@ -28,12 +28,26 @@ The minimum device API is 29. The target is 37. The compiler needs the 37.1 plat
 
 ## Add the first feature
 
-1. Open `Home.kt` below `app/src/main/kotlin`. Keep the `Home(title: String)` signature while replacing its body. For example, replace the welcome text with a count of locally stored notes. Remove unused imports and strings. For stateful features, expose immutable screen state and pass actions to the feature from its owner.
-2. Use `RisoTheme` typography, colors and spacing. `App.kt` places Home and the Settings button in a single `RisoScaffold`. The scaffold owns insets, scrolling, snap behavior and page buttons. Avoid adding another full-height scroll or window padding to Home. For custom scrolling, give the pane bounded space, disable the scaffold's pane scrolling and pass the active `RisoPaging` configuration to `risoVerticalScroll`. For a long list, use `RisoPagedColumn` instead. It needs a bounded height too, so pass `scrollPanes = false` to the scaffold. A single pane stops growing at 720 dp. To fill a wide window, pass `RisoTheme` a `layout` with a larger `singlePaneMaxWidth`.
-3. Update the Home preview and review its screenshot. Keep the Settings route accessible and add a host test for your new behavior. Use the [device checklist](DEVICE-TESTING.md) to check large text and small windows.
-4. Edit `app/src/main/res/drawable/press.xml` to replace the black foreground vector. The adaptive icon at `res/mipmap-anydpi/ic_launcher.xml` uses the same silhouette for its monochrome mask. Check a small icon on light, dark and themed launchers, including circular crops. Review `res/values/strings.xml`, application ID, license and privacy policy before distribution.
+Start with one action a real user wants to finish. If you work with an agent, describe what should happen and how you will recognize success. Try the first working feature before the separate documentation, branding, privacy, licensing and language review in `AGENTS.md`.
+
+1. Run the starter. Add Pencil and Ruler. Rename Pencil and press Back. Cancel keeps your edits. Discard forgets them. Save writes them before going to the requested screen. Settings uses a separate store.
+2. Replace the `items` package with your data class, validation, draft defaults, store, rows and editor. For a checklist, use a task title, steps and completion switch. Compare immutable values to detect changes. Keep a positive, stable ID across renames. Implement `RecordStore` so a successful write returns the updated collection. Report read and write failures with `IOException`. Keep a versioned file and migrate old formats before changing field names. The sample rejects malformed data and unsupported versions without overwriting them. Use a different file for an unrelated feature.
+3. In `Home.kt`, change `Feature`, `createFeature` and the calls to the row and field composables. Keep the rest of the app independent of the record type. `EditorModel` stores only navigation and the draft in saved state. Keep drafts small enough for Android saved state. For long documents, persist a draft separately and restore its ID.
+4. Keep `EditorScaffold` for automatic pane selection. A compact window shows the editor alone. Wide windows show both panes and tall ones stack them. The scaffold owns insets. Use a bounded `RisoPagedColumn` with the supplied state, keys and stable item keys for the list. The editor already has a paged scroll container. Use `RisoTheme` spacing and typography. Send edits through callbacks and collect observable state with lifecycle awareness at the owner.
+5. Update string resources, test data, device journeys and feature previews. Delete the old feature and obsolete reference images. Verify Settings, Back, switching records with a dirty draft, retry, and paging at large text sizes and in RTL. Use the [device checklist](DEVICE-TESTING.md). When ready to brand the app, replace the foreground in `res/drawable/press.xml` and inspect launcher masks.
+
+The template's `scripts/test-template.sh --build` demonstrates the replacement in a generated copy. It builds and tests a checklist with its own editor, storage and previews. The replacement fixture is removed during initialization.
 
 ## Open the app from a widget, notification or other app
+
+Create the first item in an ordinary debug build. With that app open or stopped, try the following command from the project root. Use a different numeric ID to open another saved record.
+
+```sh
+package=$(python3 -B -c 'import sys; sys.path.insert(0,"scripts"); from android import coordinates; print(coordinates()[0])')
+adb -s SERIAL shell am start -n "$package.debug/$package.MainActivity" --el open_item 1
+```
+
+Only the debug source set reads `open_item`. The release parser ignores the example. To support real entry points, replace the release parser with the app's validated contract. Keep `Destination.Open` and the saved request in the shared editor. A request for a missing item leaves the current edit alone. A different saved item goes through the same unsaved changes prompt. Cancel drops that request. A failed save keeps the draft and destination for Retry.
 
 Widgets, notifications, shortcuts and other apps start `MainActivity` with an intent. Broadcasts can wake the app without showing a screen.
 
@@ -42,7 +56,7 @@ Widgets, notifications, shortcuts and other apps start `MainActivity` with an in
 - **Keep other components closed.** Set `android:exported="false"` on receivers, services and providers. Broadcasts from Android itself still arrive, including boot and widget updates. Broadcasts from other apps do not, and that includes preinstalled ones such as the calendar provider. If another app has to reach a component, protect it with a permission.
 - **Record it.** The release check rejects any permission or exported component missing from `config/release-policy.json`. Add the permission that protects the component and a `reason`, or say under `open` why any app may use it. Do not change the check in `scripts/android.py` to make it pass.
 
-Add a host test for a request that arrives before loading finishes, one that survives recreation and one with invalid values.
+Exercise requests before loading finishes, across recreation and with invalid values. See [optional features](RECIPES.md) for app-specific integrations.
 
 ## Where behavior lives
 
@@ -61,10 +75,19 @@ Add a host test for a request that arrives before loading finishes, one that sur
 | Host UI tests only | `./gradlew :app:testDebugUnitTest` |
 | Lint and Detekt | `./gradlew :app:lintDebug :app:detektMain :app:detektDebugUnitTest` |
 | Compare preview images | `./gradlew :app:validateDebugScreenshotTest` |
+| Concise output and full log | `./scripts/verify.sh --summary` |
+| Up to two host test processes | `./scripts/verify.sh --quick --workers 2` |
+| Disposable emulator, separate from verification | `./scripts/emulator-test.sh` |
 | Complete local verification | `./scripts/verify.sh` |
 | Inspect the unsigned release | `./scripts/check-release.sh` |
 
 The quick check runs Detekt on the debug sources and unit tests first and stops there if it finds a problem. The full check adds the release sources, device tests and previews. Auto-correct edits source files. It fixes import order, indentation and spacing and leaves findings that need a decision. Full verification includes the quick tasks, Python script tests, static analysis, screenshot comparison, instrumentation compilation and release inspection. It never selects a connected device. Reports are under `app/build/reports/` and `build/reports/`. Host UI tests use Robolectric at API 35. The device workflow runs the restart check separately.
+
+Summary mode writes combined output to `build/reports/verification.log` and preserves the failing command's status. Keep the default single host test process on small machines. Use `--workers 1` through `--workers 4` to choose the maximum. Each process can load Robolectric separately. This option only affects host tests. Parallel execution trades memory for possible speedups, so compare uncached runs locally before opting in.
+
+Use `@Test(timeout = 30_000)` for host tests. A stalled test reports its class and method, with a 15-minute task timeout as a fallback. `testing/Fixtures.kt` and `MemorySettings.kt` provide ready state and controllable stores. Hold a read or write with `CompletableDeferred`, assert the loading state, complete it from the test and wait for Compose to settle. Use `waitUntil` with a deadline for asynchronous storage. Avoid sleeping and waiting on the UI thread. Scroll controls into view before interacting inside a scroll container. Paged lists compose only the current rows, so page to the row first.
+
+The custom Detekt rules inherit the pinned version's delegate, list, conversion and inline callback options. Composable callbacks are an explicit exception. Test doubles can use mutable fields and collections, and tests can bridge suspending calls off the UI thread. Named arguments, function limits, Boolean naming and file naming remain enforced. Avoid file-specific exceptions for types absent from your project.
 
 CI also tests two Semgrep rules for Android command-line tool paths and atomic sandbox recovery writes. To run the same checks locally with Semgrep 1.190.0, use
 
@@ -74,7 +97,11 @@ semgrep scan --error --config config/semgrep/android.yml --config config/semgrep
   .github/actions .github/workflows scripts/device.py
 ```
 
-Previews in `app/src/screenshotTest/kotlin/preview/Screens.kt` fix the title, size, palette, locale and font scale. The title stays constant through initialization. Compare Paper Home, Ink Settings and double-size RTL Settings. To accept an intentional change, run `./gradlew :app:updateDebugScreenshotTest`, inspect the images in `app/src/screenshotTestDebug/reference/` and commit them with the UI change. A screenshot plugin path encoding bug can cause `NoSuchFileException` in checkouts with non-ASCII characters in the absolute path. Use an ASCII checkout path for these tasks. Spaces in the path and Unicode in the app label work.
+Previews in `app/src/screenshotTest/kotlin/preview/` fix the title, size, palette, locale and font scale. The title stays constant through initialization. Compare the empty list, compact, wide, stacked and large RTL editors, Ink Settings and double-size RTL Settings. Keep the existing local and CI reports.
+
+The comparison engine counts every changed pixel equally. The threshold of 0.0000006 permits one or two changed pixels across these references. All seven matched exactly on Apple Silicon and an emulated Linux x86-64 JVM. The pinned engine accepted one low-contrast pixel and rejected a four-pixel stroke, a solid 7 × 7 mark and a 22 × 8 focus outline in each Items preview. Repeat those checks on copies of the images when changing preview sizes, thresholds or the renderer.
+
+To accept an intentional change, run `./gradlew :app:updateDebugScreenshotTest`, inspect the images in `app/src/screenshotTestDebug/reference/` and commit them with the UI change. A screenshot plugin path encoding bug can cause `NoSuchFileException` in checkouts with non-ASCII characters in the absolute path. Use an ASCII checkout path for these tasks. Spaces in the path and Unicode in the app label work.
 
 ## Maintain a generated project
 

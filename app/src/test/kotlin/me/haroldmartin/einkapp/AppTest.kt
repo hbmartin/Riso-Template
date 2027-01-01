@@ -3,6 +3,7 @@ package me.haroldmartin.einkapp
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -25,43 +26,20 @@ import androidx.compose.ui.test.pressKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.haroldmartin.einkapp.settings.Settings
 import me.haroldmartin.einkapp.settings.SettingsModel
-import me.haroldmartin.einkapp.settings.SettingsStore
 import me.haroldmartin.einkapp.settings.ThemeChoice
+import me.haroldmartin.einkapp.testing.MemorySettings
+import me.haroldmartin.einkapp.testing.testEditor
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 
 @RunWith(AndroidJUnit4::class)
 class AppTest {
     @get:Rule val ui = createComposeRule()
 
-    private class Memory : SettingsStore {
-        var saved = Settings()
-        var isFailing = false
-        var readGate: CompletableDeferred<Unit>? = null
-        var writeGate: CompletableDeferred<Unit>? = null
-        var readCount = 0
-        val writes = mutableListOf<Settings>()
-        var failWrite: Int? = null
-
-        override suspend fun read(): Settings {
-            readCount++
-            readGate?.await()
-            return if (isFailing) throw IOException() else saved
-        }
-
-        override suspend fun save(settings: Settings) {
-            writes.add(settings)
-            writeGate?.await()
-            if (isFailing || failWrite == writes.size) throw IOException()
-            saved = settings
-        }
-    }
-
-    private val store = Memory()
+    private val store = MemorySettings()
 
     private fun openSettings(keyboard: Boolean = false) {
         ui.setContent {
@@ -69,30 +47,39 @@ class AppTest {
             SideEffect(keyboard) {
                 if (keyboard) input.requestInputMode(InputMode.Keyboard)
             }
-            val model = androidx.compose.runtime.remember { SettingsModel(store) }
+            val model = remember { SettingsModel(store) }
             val state by model.state.collectAsState()
-            App(state, model::update, model::retry)
+            val feature = remember { testEditor() }
+            val editor by feature.state.collectAsState()
+            App(
+                state = state,
+                onUpdate = model::update,
+                onRetry = model::retry,
+                editor = editor,
+                actions = feature,
+            )
         }
         ui.onNodeWithText("Settings").performClick()
     }
 
-    @Test
+    @Test(timeout = 30_000)
     fun defaultsAndCommittedPreferences() {
         openSettings()
         ui.onNodeWithText("System").assertIsSelected()
-        ui.onNodeWithText("Hardware paging").assertIsOn().performClick().assertIsOff()
-        ui.onNodeWithText("Ink").performClick().assertIsSelected()
-        ui.onNodeWithText("Back").performClick()
+        val paging = ui.onNodeWithText("Hardware paging").performScrollTo()
+        paging.assertIsOn().performClick().assertIsOff()
+        ui.onNodeWithText("Ink").performScrollTo().performClick().assertIsSelected()
+        ui.onNodeWithText("Back").performScrollTo().performClick()
         ui.onNodeWithText("Settings").assertHasClickAction()
         assertEquals(Settings(ThemeChoice.Ink, false), store.saved)
     }
 
-    @Test
+    @Test(timeout = 30_000)
     fun keyboardFocusSurvivesSlowWrite() {
         val gate = CompletableDeferred<Unit>()
         store.writeGate = gate
         openSettings(keyboard = true)
-        val ink = ui.onNodeWithText("Ink")
+        val ink = ui.onNodeWithText("Ink").performScrollTo()
         ink.performSemanticsAction(SemanticsActions.RequestFocus)
         ink.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
         ink.assertIsFocused().assertIsEnabled()
@@ -102,13 +89,13 @@ class AppTest {
         ink.assertIsSelected().assertIsFocused()
     }
 
-    @Test
+    @Test(timeout = 30_000)
     fun pagingDuringThemeSavePersistsBothEditsInOrder() {
         val gate = CompletableDeferred<Unit>()
         store.writeGate = gate
         openSettings()
-        ui.onNodeWithText("Ink").performClick()
-        ui.onNodeWithText("Hardware paging").performClick()
+        ui.onNodeWithText("Ink").performScrollTo().performClick()
+        ui.onNodeWithText("Hardware paging").performScrollTo().performClick()
         ui.waitForIdle()
         assertEquals(listOf(Settings(ThemeChoice.Ink, true)), store.writes)
         gate.complete(Unit)
@@ -118,28 +105,29 @@ class AppTest {
         assertEquals(2, store.writes.size)
     }
 
-    @Test
+    @Test(timeout = 30_000)
     fun repeatedOffRequestsDuringSlowSaveStayOff() {
         val gate = CompletableDeferred<Unit>()
         store.writeGate = gate
         openSettings()
         val paging = ui.onNodeWithText("Hardware paging")
-        paging.assertIsOn().performClick().assertIsOn().performClick()
+        paging.performScrollTo().assertIsOn().performClick()
+        paging.assertIsOn().performClick()
         gate.complete(Unit)
         paging.assertIsOff()
         assertEquals(listOf(Settings(isHardwarePagingEnabled = false)), store.writes)
-        paging.performClick().assertIsOn()
+        paging.performScrollTo().performClick().assertIsOn()
     }
 
-    @Test
+    @Test(timeout = 30_000)
     fun repeatedOffRequestDuringWriteRetryStaysOff() {
         store.failWrite = 1
         openSettings()
         val paging = ui.onNodeWithText("Hardware paging")
-        paging.performClick()
+        paging.performScrollTo().performClick()
         val gate = CompletableDeferred<Unit>()
         store.writeGate = gate
-        ui.onNodeWithText("Retry").performClick()
+        ui.onNodeWithText("Retry").performScrollTo().performClick()
         paging.performScrollTo().assertIsOn().performClick()
         gate.complete(Unit)
         paging.assertIsOff()
@@ -147,11 +135,11 @@ class AppTest {
         assertEquals(2, store.writes.size)
     }
 
-    @Test
+    @Test(timeout = 30_000)
     fun writeRetryKeepsItsTargetUntilTheSaveFinishes() {
         store.failWrite = 1
         openSettings()
-        ui.onNodeWithText("Ink").performClick()
+        ui.onNodeWithText("Ink").performScrollTo().performClick()
         val gate = CompletableDeferred<Unit>()
         store.writeGate = gate
         val retry = ui.onNodeWithText("Retry").performScrollTo()
@@ -168,35 +156,35 @@ class AppTest {
         assertEquals(2, store.writes.size)
     }
 
-    @Test
+    @Test(timeout = 30_000)
     fun queuedEditsCoalesceAndRetryFromLastSuccessfulWrite() {
         val gate = CompletableDeferred<Unit>()
         store.writeGate = gate
         store.failWrite = 2
         openSettings()
-        ui.onNodeWithText("Paper").performClick()
-        ui.onNodeWithText("Hardware paging").performClick()
-        ui.onNodeWithText("Ink").performClick()
+        ui.onNodeWithText("Paper").performScrollTo().performClick()
+        ui.onNodeWithText("Hardware paging").performScrollTo().performClick()
+        ui.onNodeWithText("Ink").performScrollTo().performClick()
         gate.complete(Unit)
         ui.onNodeWithText("Paper").assertIsSelected()
         ui.onNodeWithText("Hardware paging").assertIsOn()
         assertEquals(Settings(ThemeChoice.Paper, true), store.saved)
         val desired = Settings(ThemeChoice.Ink, false)
         assertEquals(listOf(store.saved, desired), store.writes)
-        ui.onNodeWithText("Retry").performClick()
+        ui.onNodeWithText("Retry").performScrollTo().performClick()
         ui.onNodeWithText("Ink").assertIsSelected()
         ui.onNodeWithText("Hardware paging").assertIsOff()
         assertEquals(desired, store.saved)
     }
 
-    @Test
+    @Test(timeout = 30_000)
     fun editingAfterFailedSavePreservesOtherQueuedChanges() {
         val gate = CompletableDeferred<Unit>()
         store.writeGate = gate
         store.failWrite = 1
         openSettings()
-        ui.onNodeWithText("Paper").performClick()
-        ui.onNodeWithText("Hardware paging").performClick()
+        ui.onNodeWithText("Paper").performScrollTo().performClick()
+        ui.onNodeWithText("Hardware paging").performScrollTo().performClick()
         gate.complete(Unit)
         ui.onNodeWithText("Retry").assertExists()
         ui.onNodeWithText("Ink").performScrollTo().performClick()
@@ -205,18 +193,18 @@ class AppTest {
         assertEquals(Settings(ThemeChoice.Ink, false), store.saved)
     }
 
-    @Test
+    @Test(timeout = 30_000)
     fun togglingAgainAfterFailureUsesTheVisibleSwitch() {
         store.failWrite = 1
         openSettings()
         val paging = ui.onNodeWithText("Hardware paging")
-        paging.performClick().assertIsOn()
+        paging.performScrollTo().performClick().assertIsOn()
         ui.onNodeWithText("Retry").assertExists()
         paging.performScrollTo().performClick().assertIsOff()
         assertEquals(false, store.saved.isHardwarePagingEnabled)
     }
 
-    @Test
+    @Test(timeout = 30_000)
     fun slowReadRetryKeepsSettingsVisibleAndProtectsStoredValues() {
         store.isFailing = true
         store.saved = Settings(ThemeChoice.Paper, false)
@@ -224,7 +212,7 @@ class AppTest {
         store.isFailing = false
         val gate = CompletableDeferred<Unit>()
         store.readGate = gate
-        val retry = ui.onNodeWithText("Retry")
+        val retry = ui.onNodeWithText("Retry").performScrollTo()
         retry.performSemanticsAction(SemanticsActions.RequestFocus)
         retry.performKeyInput { pressKey(Key.Enter) }
         retry.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
@@ -235,27 +223,27 @@ class AppTest {
         ui.onNodeWithText("Hardware paging").assertIsEnabled().assertIsOff()
     }
 
-    @Test
+    @Test(timeout = 30_000)
     fun failedReadDoesNotOverwritePreferences() {
         store.saved = Settings(ThemeChoice.Paper, false)
         store.isFailing = true
         openSettings()
         ui.onNodeWithText("Could not load settings. Using defaults.").assertExists()
         store.isFailing = false
-        ui.onNodeWithText("Retry").performClick()
+        ui.onNodeWithText("Retry").performScrollTo().performClick()
         ui.onNodeWithText("Paper").assertIsSelected()
         ui.onNodeWithText("Hardware paging").assertIsOff()
     }
 
-    @Test
+    @Test(timeout = 30_000)
     fun failedWriteRetainsSelectionAndCanRetry() {
         openSettings()
         store.isFailing = true
-        ui.onNodeWithText("Ink").performClick()
+        ui.onNodeWithText("Ink").performScrollTo().performClick()
         ui.onNodeWithText("System").assertIsSelected()
         assertEquals(Settings(), store.saved)
         store.isFailing = false
-        ui.onNodeWithText("Retry").performClick()
+        ui.onNodeWithText("Retry").performScrollTo().performClick()
         ui.onNodeWithText("Ink").assertIsSelected()
         assertEquals(ThemeChoice.Ink, store.saved.theme)
     }
@@ -267,7 +255,7 @@ class AppTest {
         ui.onNodeWithText("Focus · Read-only pane", substring = true).assertExists()
     }
 
-    @Test
+    @Test(timeout = 30_000)
     fun focusedPanePagesInBothDirections() {
         openSettings()
         focusLongItem()
@@ -277,7 +265,7 @@ class AppTest {
         ui.onNodeWithText("Last page movement · Backward", substring = true).assertExists()
     }
 
-    @Test
+    @Test(timeout = 30_000)
     fun disabledHardwarePagingLeavesTheViewportStill() {
         openSettings()
         ui.onNodeWithText("Hardware paging").performScrollTo().performClick().assertIsOff()
@@ -286,7 +274,7 @@ class AppTest {
         ui.onNodeWithText("Last page movement · None", substring = true).assertExists()
     }
 
-    @Test
+    @Test(timeout = 30_000)
     fun debugFixturesAreIsolated() {
         openSettings()
         ui.onNodeWithText("Diagnostics").performScrollTo().performClick()

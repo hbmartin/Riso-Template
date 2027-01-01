@@ -1,5 +1,6 @@
 package me.haroldmartin.einkapp.diagnostics
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.focusable
@@ -31,6 +32,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import me.haroldmartin.einkapp.SinglePage
 import me.haroldmartin.einkapp.settings.SettingsScreen
 import me.haroldmartin.einkapp.settings.SettingsState
 import me.haroldmartin.einkapp.settings.Status
@@ -38,7 +40,6 @@ import me.haroldmartin.einkapp.settings.edited
 import me.haroldmartin.riso.RisoButton
 import me.haroldmartin.riso.RisoPaging
 import me.haroldmartin.riso.RisoRadioGroup
-import me.haroldmartin.riso.RisoScaffold
 import me.haroldmartin.riso.RisoTheme
 import me.haroldmartin.riso.risoVerticalScroll
 
@@ -51,7 +52,7 @@ internal fun Diagnostics(paging: RisoPaging, content: @Composable (@Composable (
         BackHandler { isOpen = false }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val dimensions = "${maxWidth.value.toInt()} × ${maxHeight.value.toInt()} dp"
-            RisoScaffold(paging = paging, primaryPane = { Inspector(dimensions, paging) { isOpen = false } })
+            SinglePage(paging) { Inspector(dimensions, paging) { isOpen = false } }
         }
     } else {
         content { RisoButton(onClick = { isOpen = true }) { Text("Diagnostics") } }
@@ -155,3 +156,6 @@ private fun FixtureText(fixture: Fixture, scroll: ScrollState, paging: RisoPagin
         }
     }
 }
+
+internal fun requestedItem(intent: Intent): Long? =
+    intent.getLongExtra("open_item", 0L).takeIf { it > 0L }

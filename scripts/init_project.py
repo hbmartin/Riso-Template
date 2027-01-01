@@ -31,7 +31,7 @@ AGENT_SETUP = re.compile(
 )
 REMOVE = {Path(name) for name in (
     '.github/workflows/template.yml', 'scripts/tests/test_init.py', 'scripts/test-template.sh',
-    'scripts/record-template.py',
+    'scripts/record-template.py', 'scripts/tests/replace_items.py',
 )} | {CHANGELOG}
 KEYWORDS = set("""
 abstract actual annotation as assert boolean break byte by case catch char class companion const
@@ -61,7 +61,8 @@ if sys.argv[1:] == ["--rollback"]:
 
 parser.add_argument("--name", required=True)
 parser.add_argument("--package", required=True)
-parser.add_argument("--sample", choices=["empty"])
+if any(arg == "--sample" or arg.startswith("--sample=") for arg in sys.argv[1:]):
+    parser.error("The Items starter is automatic. Retry without --sample empty.")
 parser.add_argument("--dry-run", action="store_true")
 args = parser.parse_args()
 saved = json.loads(Path(".riso.json").read_text(encoding="utf-8"))
@@ -187,7 +188,7 @@ def plan(name, package):
             changes[path] = (data, None, path.stat().st_mode)
         elif data != rendered:
             changes[path] = (data, rendered, path.stat().st_mode)
-    identity = dict(template=manifest['version'], schema=1, profile='empty', name=name, package=package)
+    identity = dict(template=manifest['version'], schema=1, profile='items', name=name, package=package)
     check(not safe(RECORD).exists(), 'Existing initialization record')
     changes[RECORD] = (None, (json.dumps(identity, ensure_ascii=False, indent=2) + '\n').encode(), 0o644)
     for path in sorted(REMOVE):
@@ -302,7 +303,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--name')
     parser.add_argument('--package')
-    parser.add_argument('--sample', choices=['empty'], default='empty')
+    if any(arg == '--sample' or arg.startswith('--sample=') for arg in sys.argv[1:]):
+        parser.error('The Items starter is automatic. Retry without --sample empty.')
     parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('--rollback', action='store_true')
     args = parser.parse_args()
@@ -314,7 +316,7 @@ def main():
     check(not safe(JOURNAL).exists(), 'Unfinished initialization. Run scripts/init-project.sh --rollback.')
     check(args.name and args.package, 'Provide --name and --package.')
     changes = plan(args.name, args.package)
-    print(f'{args.name} (empty)')
+    print(f'{args.name} (Items)')
     for suffix in ('', '.debug', '.sandbox', '.sandbox.test'):
         print(args.package + suffix)
     for path, (before, after, _) in changes.items():
@@ -326,7 +328,7 @@ def main():
     if not shutil.which('adb'):
         print('For devices, install Android SDK platform-tools and add adb to PATH.')
     print('Run ./scripts/verify.sh --quick and ./scripts/install-debug.sh --serial SERIAL after setup.')
-    print('Review icons, license, privacy, backup policy, description and signing before release.')
+    print('After your first working feature, follow the onboarding review in AGENTS.md.')
     if args.dry_run:
         print('Dry run. No files changed.')
         return

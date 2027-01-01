@@ -22,6 +22,20 @@ Interview the user before implementing a new feature or a meaningful change to h
 
 Use plain language and handle implementation decisions yourself. Ask technical questions only when the user has indicated both that they want to discuss the implementation and that they have the technical background to do so. Summarize the agreed behavior before coding.
 
+When starting the first real feature, help the user adapt or replace Items. Keep the shared editing, navigation and paging behavior where it fits. Add tests and previews for the new behavior. Show the user how to try it.
+
+## Review the app after its first working feature
+
+Wait until the user can try their own feature. The starter, setup and a successful build alone do not trigger onboarding. Review these topics separately from the feature interview. Check existing project decisions first, skip settled topics and ask one focused question at a time. Wait for the answer before continuing.
+
+- Identify the audience and what the README should help them do.
+- Confirm the app name, icon and other branding.
+- Describe data storage, privacy, backup, deletion and any permissions.
+- Confirm the license and any attribution obligations before changing licensing files.
+- Choose supported languages and decide which translations and RTL checks are needed.
+
+Record agreed decisions in the appropriate project documentation. Leave deferred decisions explicit.
+
 ## Check for dependency updates
 
 At the start of every substantial task, check for newer published versions of Riso Compose, Detekt, and hbmartin's Detekt rules. Compare the `riso`, `detekt`, and `hbmartinRules` pins in `gradle/libs.versions.toml` with upstream releases. Check the relevant prerelease track when a prerelease is pinned. [Riso Compose releases](https://github.com/hbmartin/Riso-Compose/releases), [Detekt releases](https://github.com/detekt/detekt/releases), [hbmartin's Detekt rules releases](https://github.com/hbmartin/hbmartin-detekt-rules/releases).

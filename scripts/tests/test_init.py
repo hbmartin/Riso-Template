@@ -47,6 +47,12 @@ class InitializerTest(unittest.TestCase):
         self.assertEqual(result.returncode == 0, success, result.stdout)
         return result.stdout
 
+    def test_retired_option_never_writes(self):
+        before = snapshot()
+        for args in (['--sample', 'empty'], ['--sample=empty', '--dry-run']):
+            self.assertIn('Retry without --sample empty', self.cli(ARGS + args, success=False))
+            self.assertEqual(snapshot(), before)
+
     def test_inventory_tracks_template_sources(self):
         inventory = json.loads(init.INVENTORY.read_text())
         for key, expected in inventory['files'].items():
@@ -70,7 +76,7 @@ class InitializerTest(unittest.TestCase):
         self.assertEqual(renamed.read_text(), notes)
 
     def test_preview_apply_repeat_and_reject_retarget(self):
-        HOME.write_text(HOME.read_text().replace('Text(title,', 'Text("My screen",'))
+        HOME.write_text(HOME.read_text().replace('RisoTopBar(title = title)', 'RisoTopBar(title = "My screen")'))
         agent_notes = '\n## App instructions\n\nKeep my project notes.\n'
         agents = init.AGENTS.read_text().replace('# Riso Template', '# My app', 1) + agent_notes
         init.AGENTS.write_text(agents)
@@ -81,12 +87,14 @@ class InitializerTest(unittest.TestCase):
         Path('local.properties').write_text('sdk.dir=/custom')
         Path('notes').write_text('untouched')
         before = snapshot()
-        preview = self.cli(ARGS + ['--dry-run', '--sample', 'empty'])
+        preview = self.cli(ARGS + ['--dry-run'])
+        self.assertIn('(Items)', preview)
         self.assertIn(f'remove {TEMPLATE_WORKFLOW}', preview.splitlines())
         self.assertIn(f'edit {init.SCRIPT}', preview.splitlines())
         self.assertIn(f'edit {init.AGENTS}', preview.splitlines())
         self.assertEqual(snapshot(), before)
-        self.cli()
+        self.assertIn('(Items)', self.cli())
+        self.assertEqual(json.loads(init.RECORD.read_text())['profile'], 'items')
         expected_agents = '# My app\n\n' + agents.split('<!-- end template setup -->\n\n', 1)[1]
         self.assertEqual(init.AGENTS.read_text(), expected_agents)
         moved = Path(str(HOME).replace(init.SOURCE, PACKAGE.replace('.', '/')))
@@ -281,6 +289,7 @@ class InitializerTest(unittest.TestCase):
         for path, message in [(init.JOURNAL / 'before' / HOME, 'backup'),
                               (next(Path('app/src/main').rglob('Home.kt')), 'New edits')]:
             data = path.read_bytes()
+            mode = path.stat().st_mode
             if message == 'backup':
                 path.unlink()
             else:
@@ -289,6 +298,8 @@ class InitializerTest(unittest.TestCase):
             self.assertIn(message, self.cli(['scripts/init-project.sh', '--rollback'], success=False))
             self.assertEqual(snapshot(), before)
             path.write_bytes(data)
+            # A recreated backup otherwise inherits the test runner's umask.
+            path.chmod(mode)
         self.cli(['scripts/init-project.sh', '--rollback'])
         self.assertEqual(snapshot(), original)
 
@@ -343,17 +354,18 @@ class InitializerTest(unittest.TestCase):
         self.assertEqual(snapshot(), before)
 
     def test_interrupted_deletion_only_affects_retired_files(self):
-        remove = shutil.rmtree
+        # tempfile may import rmtree by value. Intercept the public cleanup boundary.
+        cleanup = tempfile.TemporaryDirectory.cleanup
 
-        def interrupt(path, *args, **kwargs):
-            retired = Path(path) / 'retired'
+        def interrupt(directory):
+            retired = Path(directory.name) / 'retired'
             if retired.exists():
                 self.assertFalse(init.JOURNAL.exists())
                 (retired / 'active').unlink()
                 raise KeyboardInterrupt
-            remove(path, *args, **kwargs)
+            cleanup(directory)
 
-        with patch.object(shutil, 'rmtree', interrupt), self.assertRaises(KeyboardInterrupt):
+        with patch.object(tempfile.TemporaryDirectory, 'cleanup', interrupt), self.assertRaises(KeyboardInterrupt):
             init.apply(init.plan(NAME, PACKAGE))
         self.assertFalse(init.JOURNAL.exists())
         self.assertIn('Already initialized', self.cli())
