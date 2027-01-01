@@ -62,7 +62,8 @@ def run_tests(serial, limit=1800):
         try:
             tests.wait(timeout=60)
         except (KeyboardInterrupt, subprocess.TimeoutExpired):
-            tests.kill()
+            # Its Gradle and adb children are in the same group and must not outlive the emulator.
+            os.killpg(tests.pid, signal.SIGKILL)
             tests.wait()
         if isinstance(stop, subprocess.TimeoutExpired):
             raise ValueError(f'Timed out after {limit}s: scripts/device-test.sh') from stop

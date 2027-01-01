@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.IOException
+import kotlin.random.Random
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -11,6 +12,15 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 
 private const val SESSION = "editor.session"
+
+// New IDs stay below this, so every JSON reader keeps them exact.
+private const val ID_LIMIT = 1L shl 53
+
+// Random, so two windows never choose the same ID. The draft keeps it, so saving it twice stores it once.
+private tailrec fun unusedId(records: List<Record>): Long {
+    val id = Random.nextLong(1, ID_LIMIT)
+    return if (records.none { it.id == id }) id else unusedId(records)
+}
 
 /** All transitions run on the main thread. Only the draft and navigation survive in saved state. */
 internal class EditorModel<T : Record>(
@@ -87,7 +97,7 @@ internal class EditorModel<T : Record>(
         val records = current.value.records
         val draft = when (target) {
             is Destination.Open -> records.find { it.id == target.id }
-            Destination.Add -> create(NEW_RECORD)
+            Destination.Add -> create(unusedId(records))
             Destination.Home, Destination.Settings -> null
         }
         val next = Session(draft, target == Destination.Settings, incomingId = session.incomingId)

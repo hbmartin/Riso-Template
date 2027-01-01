@@ -19,8 +19,10 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import me.haroldmartin.einkapp.foundation.EditorModel
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,7 +58,10 @@ class RestartTest {
         awaitText("Charcoal")
         ui.runOnIdle {
             val activity = ui.activity
-            activity.startActivity(Intent(activity, MainActivity::class.java).putExtra("open_item", 2L))
+            // New records get random IDs, so ask the editor for the second one's.
+            val records = ViewModelProvider(activity)[EditorModel::class.java].state.value.records
+            val second = checkNotNull(records.getOrNull(1)).id
+            activity.startActivity(Intent(activity, MainActivity::class.java).putExtra("open_item", second))
         }
         awaitText("Discard")
         ui.activityRule.scenario.recreate()

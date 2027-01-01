@@ -6,7 +6,6 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.haroldmartin.einkapp.foundation.Destination
 import me.haroldmartin.einkapp.foundation.Load
-import me.haroldmartin.einkapp.foundation.NEW_RECORD
 import me.haroldmartin.einkapp.items.Item
 import me.haroldmartin.einkapp.items.ItemSerializer
 import me.haroldmartin.einkapp.items.saving
@@ -20,6 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 
@@ -138,29 +138,41 @@ class EditorTest {
     @Test(timeout = 30_000)
     fun twoEditorsKeepBothNewRecords() {
         val editors = listOf(testEditor(store) to "Eraser", testEditor(store) to "Compass")
-        editors.forEach { (editor, label) ->
+        val drafts = editors.map { (editor, label) ->
             editor.navigate(Destination.Add)
-            val draft = editor.state.value.session.draft
-            assertEquals(NEW_RECORD, draft?.id)
-            editor.edit(Item(NEW_RECORD, label))
-            editor.save()
+            val blank = checkNotNull(editor.state.value.session.draft)
+            Item(blank.id, label).also(editor::edit)
         }
-        assertEquals(listOf(pencil, ruler, Item(3, "Eraser"), Item(4, "Compass")), store.records)
+        // Both lists were read before either save, so neither editor knows the other's new record.
+        editors.forEach { (editor, _) -> editor.save() }
+        assertEquals(listOf(pencil, ruler) + drafts, store.records)
+        assertEquals(4, store.records.map { it.id }.toSet().size)
     }
 
     @Test(timeout = 30_000)
-    fun fullIdRangeRefusesTheSave() {
-        val last = Item(Long.MAX_VALUE - 1, "Last")
-        val full = MemoryRecords(listOf(last))
-        val model = testEditor(full)
-        model.navigate(Destination.Add)
-        model.edit(Item(NEW_RECORD, "One more"))
-        model.save()
-        assertTrue(model.state.value.session.isSaveFailed)
-        assertEquals(listOf(last), full.records)
-        val renamed = Item(last.id, "Renamed")
-        val file = ItemSerializer.defaultValue.copy(items = listOf(last))
-        assertEquals(listOf(renamed), file.saving(renamed).items)
+    fun repeatedSaveStoresOneRecord() {
+        val first = testEditor(store, handle)
+        first.navigate(Destination.Add)
+        val blank = checkNotNull(first.state.value.session.draft)
+        val draft = Item(blank.id, "Eraser")
+        first.edit(draft)
+        // Android took this snapshot before the save finished and restores it after the process died.
+        val snapshot = SavedStateHandle(handle.keys().associateWith { handle.get<String>(it) })
+        first.save()
+        assertEquals(listOf(pencil, ruler, draft), store.records)
+        val restored = testEditor(store, snapshot)
+        assertEquals(draft, restored.state.value.session.draft)
+        restored.save()
+        assertEquals(listOf(pencil, ruler, draft), store.records)
+    }
+
+    @Test(timeout = 30_000)
+    fun unreadableIdRefusesTheSave() {
+        val file = ItemSerializer.defaultValue.copy(items = listOf(pencil))
+        listOf(0L, -1L, Long.MAX_VALUE).forEach { id ->
+            assertThrows(IOException::class.java) { file.saving(Item(id, "Unreadable")) }
+        }
+        assertEquals(listOf(edited), file.saving(edited).items)
     }
 
     @Test(timeout = 30_000)

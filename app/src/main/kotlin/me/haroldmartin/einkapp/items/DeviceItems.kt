@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.Serializer
 import androidx.datastore.dataStore
-import me.haroldmartin.einkapp.foundation.NEW_RECORD
 import me.haroldmartin.einkapp.foundation.RecordStore
 import java.io.IOException
 import java.io.InputStream
@@ -21,16 +20,16 @@ internal data class ItemFile(val version: Int, val items: List<Item>) {
     /** The only files the reader accepts. A write that would store anything else fails instead. */
     val isSupported: Boolean
         get() = version == VERSION && items.map { it.id }.toSet().size == items.size &&
-            items.all { it.id > NEW_RECORD && it.id < Long.MAX_VALUE && it.isValid }
+            items.all { it.id > 0L && it.id < Long.MAX_VALUE && it.isValid }
 }
 
-/** A new item gets the next ID here, inside the write. An existing one keeps its place. */
+/** Stores the item under its ID. One that is already there keeps its place. */
 @Throws(IOException::class)
 internal fun ItemFile.saving(value: Item): ItemFile {
-    val updated = when {
-        value.id == NEW_RECORD -> items + value.copy(id = (items.maxOfOrNull { it.id } ?: NEW_RECORD) + 1L)
-        items.any { it.id == value.id } -> items.map { if (it.id == value.id) value else it }
-        else -> items + value
+    val updated = if (items.any { it.id == value.id }) {
+        items.map { if (it.id == value.id) value else it }
+    } else {
+        items + value
     }
     val file = copy(items = updated)
     if (!file.isSupported) throw IOException("Unsupported item data")

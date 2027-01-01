@@ -117,14 +117,22 @@ class WorkflowTest(unittest.TestCase):
         for stop, error in ((KeyboardInterrupt, KeyboardInterrupt), (late, ValueError)):
             tests = Mock()
             tests.wait.side_effect = [stop, 0]
-            with patch.object(subprocess, 'Popen', return_value=tests) as start, self.assertRaises(error):
+            with patch.object(subprocess, 'Popen', return_value=tests) as start, \
+                    patch.object(os, 'killpg') as kill, self.assertRaises(error):
                 emulator.run_tests('emulator-5570')
             self.assertEqual(start.call_args.args[0], ['scripts/device-test.sh', '--serial', 'emulator-5570'])
             # Its own session, so a terminal interrupt does not reach the tests twice and stop their cleanup.
             self.assertTrue(start.call_args.kwargs['start_new_session'])
             tests.send_signal.assert_called_once_with(signal.SIGINT)
             self.assertEqual(tests.wait.call_args_list, [call(timeout=1800), call(timeout=60)])
-            tests.kill.assert_not_called()
+            kill.assert_not_called()
+        # Tests that do not stop in time take their Gradle and adb children with them.
+        tests = Mock(pid=321)
+        tests.wait.side_effect = [KeyboardInterrupt, subprocess.TimeoutExpired('tests', 60), -9]
+        with patch.object(subprocess, 'Popen', return_value=tests), patch.object(os, 'killpg') as kill, \
+                self.assertRaises(KeyboardInterrupt):
+            emulator.run_tests('emulator-5570')
+        kill.assert_called_once_with(321, signal.SIGKILL)
         tests = Mock()
         tests.wait.return_value = 9
         with patch.object(subprocess, 'Popen', return_value=tests), redirect_stderr(io.StringIO()), \

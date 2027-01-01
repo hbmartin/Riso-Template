@@ -6,7 +6,9 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -21,12 +23,9 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.withKeyDown
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -106,6 +105,7 @@ class ItemsTest {
         ui.onAllNodes(note).assertCountEquals(0)
         ui.onNode(nameField).performTextReplacement("n".repeat(NAME_LIMIT))
         ui.onNode(nameField and hasText("n".repeat(NAME_LIMIT))).assertExists()
+        ui.onNode(nameField).assert(SemanticsMatcher.expectValue(SemanticsProperties.MaxTextLength, NAME_LIMIT))
         ui.onAllNodes(note).onFirst().assertExists()
     }
 
@@ -145,22 +145,6 @@ class ItemsTest {
             assertEquals("Key $code action $action", isConsumed, target != null)
         }
         ui.waitForIdle()
-    }
-
-    @Config(qualifiers = "w960dp-h600dp-land")
-    @Test(timeout = 30_000)
-    fun nextNewRecordStartsClean() {
-        val store = MemoryRecords()
-        show(store)
-        ui.onNodeWithText("Add item").performClick()
-        ui.onNode(nameField).performScrollTo().performTextReplacement("Eraser")
-        ui.onNodeWithText("Add item").performClick()
-        ui.onNode(hasText("Save") and hasAnyAncestor(isDialog())).performScrollTo().performClick()
-        assertEquals(1, store.records.size)
-        ui.onNode(nameField and hasText("Eraser")).assertDoesNotExist()
-        // Both drafts had the ID of a new record. Undo must not bring back the text of the first.
-        ui.onNode(nameField).performClick().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Z) } }
-        ui.onNode(nameField and hasText("Eraser")).assertDoesNotExist()
     }
 
     @Config(qualifiers = "w400dp-h700dp-port")
