@@ -134,6 +134,7 @@ def render(path, text, name, package, manifest):
 
 
 def plan(name, package):
+    check(not safe(RECORD).exists(), f'Already initialized. Delete {LAUNCHER} and {SCRIPT}.')
     validate(name, package)
     check(safe(Path('gradle/wrapper/gradle-wrapper.jar')).is_file(), 'Missing Gradle wrapper')
     inventory = safe(INVENTORY).read_bytes()
@@ -161,7 +162,6 @@ def plan(name, package):
         elif data != rendered:
             changes[path] = (data, rendered, path.stat().st_mode)
     identity = dict(template=manifest['version'], schema=1, profile='items', name=name, package=package)
-    check(not safe(RECORD).exists(), 'Existing initialization record')
     changes[RECORD] = (None, (json.dumps(identity, ensure_ascii=False, indent=2) + '\n').encode(), 0o644)
     for path in sorted(REMOVE):
         if path == CHANGELOG and not path.exists():
@@ -256,14 +256,15 @@ def apply(changes):
     try:
         for path, (before, after, _) in changes.items():
             check(contents(path) == before, f'File changed before apply: {path}')
-            if path != LAUNCHER:
+            if path not in {LAUNCHER, SCRIPT}:
                 replace(path, JOURNAL / 'after' / path if after is not None else None)
     except (Exception, KeyboardInterrupt):
         rollback()
         raise
     retire_journal()
-    # Keep the launcher until nothing is left to roll back.
-    LAUNCHER.unlink(missing_ok=True)
+    # Keep the setup scripts until nothing is left to roll back.
+    for path in (LAUNCHER, SCRIPT):
+        path.unlink(missing_ok=True)
     for path, (_, after, _) in changes.items():
         if after is None and path.suffix == '.kt':
             for parent in path.parents:

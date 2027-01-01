@@ -247,7 +247,7 @@ class InitializerTest(unittest.TestCase):
         self.assertFalse((Path.cwd().parent / 'outside').exists())
 
     def test_failures_and_interruption(self):
-        for fail_at, exception in [(init.GRADLE, OSError), (HOME, OSError), (HOME, SystemExit), (init.SCRIPT, SystemExit)]:
+        for fail_at, exception in [(init.GRADLE, OSError), (HOME, OSError), (HOME, SystemExit), (init.INVENTORY, SystemExit)]:
             before = snapshot()
             original = init.replace
 
@@ -268,13 +268,13 @@ class InitializerTest(unittest.TestCase):
         with patch.object(init, 'retire_journal', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
             init.apply(init.plan(NAME, PACKAGE))
 
-    def test_launcher_rolls_back_after_the_script_is_gone(self):
+    def test_rollback_after_every_change_does_not_run_the_backup(self):
         TEMPLATE_WORKFLOW.write_text(TEMPLATE_WORKFLOW.read_text() + '\n# Local workflow edit\n')
         init.SCRIPT.write_text(init.SCRIPT.read_text() + '\n# Local initializer edit\n')
         before = snapshot()
         self.interrupt_before_retirement()
-        self.assertFalse(init.SCRIPT.exists())
         self.assertIn('Unfinished initialization', self.cli(success=False))
+        (init.JOURNAL / 'before' / init.SCRIPT).write_text('')
         self.cli(ROLLBACK)
         self.assertEqual(snapshot(), before)
 
@@ -340,12 +340,11 @@ class InitializerTest(unittest.TestCase):
 
         def interrupt(path, staged):
             replace(path, staged)
-            if path == init.SCRIPT:
-                raise KeyboardInterrupt
+            raise KeyboardInterrupt
 
         with patch.object(init, 'replace', interrupt), self.assertRaises(KeyboardInterrupt):
             init.rollback()
-        self.assertFalse((init.JOURNAL / 'before' / init.SCRIPT).exists())
+        self.assertFalse((init.JOURNAL / 'before' / init.INVENTORY).exists())
         self.cli(ROLLBACK)
         self.assertEqual(snapshot(), before)
 
@@ -364,10 +363,10 @@ class InitializerTest(unittest.TestCase):
         with patch.object(tempfile.TemporaryDirectory, 'cleanup', interrupt), self.assertRaises(KeyboardInterrupt):
             init.apply(init.plan(NAME, PACKAGE))
         self.assertFalse(init.JOURNAL.exists())
-        # Setup is complete here, so the launcher that outlived it has nothing to run.
+        # Setup is complete here. The scripts that outlived it must not change anything.
         after = snapshot()
-        for args in (ARGS, ROLLBACK):
-            self.assertIn('Already initialized', self.cli(args, success=False))
+        self.assertIn('Already initialized', self.cli(success=False))
+        self.assertIn('No interrupted operation', self.cli(ROLLBACK, success=False))
         self.assertEqual(snapshot(), after)
         self.assertTrue(init.RECORD.exists())
 
