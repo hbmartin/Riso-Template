@@ -34,6 +34,7 @@ internal data class Session<T>(
     val incomingId: Long? = null,
     val isSaveFailed: Boolean = false,
     val reopenDraftId: Long? = null,
+    val unsavedDraftDigest: String? = null,
     val isDraftRecoveryFailed: Boolean = false,
 )
 
