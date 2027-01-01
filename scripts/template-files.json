@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "version": "0.3.0",
-  "intro": "56c5f8df7f04d7af79a7773c4b537dfdefdefff136e229e84badc0fe7a9f306f",
+  "intro": "b7da6c4060a4d957db133c1ea69327f2e5a3af7a4e30bb271451f8f81d59ed7c",
   "files": {
     ".github/workflows/template.yml": "9328d8621a930be15e709bf27c5d35e7736799e0cd40905d106870fabca6ae51",
     "AGENTS.md": "be93b78f00338ca9efb5f03f34db5174593eaad73c189356edc9f3313c5d2d40",
-    "CHANGELOG.md": "12f1b6f19450dc4b22fc348ed56a4bb8acbb0ad4e5a499f67e9f33982e6dd0f1",
-    "README.md": "53b6428a16c05b287bca59f7dcb00ede512a4273622f2e5bf470b80f9afaadcb",
+    "CHANGELOG.md": "5370b723276e472894b93699acfe1acdd1c9126648ff0849d0e888bb9edb5f52",
+    "README.md": "bbd76bd4f8c7f0e2664a349392d1e028d1c1bc0c512781629d2d6438d37c14ba",
     "app/build.gradle.kts": "73c1459991495d37427642d99eb53ec057ed10c1b5bb0b5a4e21a34a4d1e4cd2",
     "app/src/androidTest/kotlin/me/haroldmartin/einkapp/RestartTest.kt": "2b822953b6c96221e2567a88882696ec95cbac6bacfd191db863e9e87576ed4c",
     "app/src/debug/kotlin/me/haroldmartin/einkapp/diagnostics/Diagnostics.kt": "ee9448564e90f4565d34378cb6f169e02f6b40b031cf7ca25d346f7d64e0ac36",
@@ -32,11 +32,12 @@
     "app/src/test/kotlin/me/haroldmartin/einkapp/ItemsTest.kt": "c4697b26d865f7aa718cb08ba737b148fbeb6b8df98141e7fda1eb026514ed37",
     "app/src/test/kotlin/me/haroldmartin/einkapp/testing/Fixtures.kt": "7556619df74323dc0c09f35468e8709877e06ff41b6be9940052c837762b88b6",
     "app/src/test/kotlin/me/haroldmartin/einkapp/testing/MemorySettings.kt": "5e79c9319550bb57399378640ff11cd6f043c60c9fb31750394627be81f8efe6",
-    "scripts/init_project.py": "7966345ee1bfe120ed2a0cac76725c50481e59124925a6ad3e799feed19330a2",
-    "scripts/record-template.py": "8a40c92ad439090caeac18f059754cea08c48d879c70077cf6cf60b51b4a8999",
+    "scripts/init-project.sh": "099e4a4baf85bdb1986388a144e21a74fdde136e877e2a21343ed898f1eafd20",
+    "scripts/init_project.py": "eeb3156f8d3822f1fc8aca078e379dd1443ad41b2739d2d89dfa18847ae690a1",
+    "scripts/record-template.py": "17fc854fdbf4f0775060fdbc542b95fb9fdc8209a965cb7cbe5691ab9f3dbcfd",
     "scripts/test-template.sh": "869cc4c4cd03bd1f1ceb2a78bf9f11f3212e7c929f9974d6665e04900f18d2fe",
     "scripts/tests/replace_items.py": "7aa8bc7c71ca6dfe08ca5bd6755cd3343699c906b8349d258250a94b05f6da28",
-    "scripts/tests/test_init.py": "7d894b5df0862037657f5087fee88880b1e6728c65ea65d7a2a558be198cbf91",
+    "scripts/tests/test_init.py": "1feba4848b7dbaba882d21799ac0f2d153bd16145fcfb68f5dddce5fbfb3299c",
     "settings.gradle.kts": "dc56bb071cc1fdf6121c3b0a33e1a2de68ddbb91c7e31dea69a8918951b971b7"
   }
 }

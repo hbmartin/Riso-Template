@@ -1,4 +1,4 @@
-"""One-time project initialization. The last atomic replace installs a tiny identity check."""
+"""One-time project initialization. Setup deletes this script and its launcher."""
 import argparse
 import hashlib
 import html
@@ -17,6 +17,7 @@ SOURCE = BASE.replace('.', '/')
 REFERENCE = re.compile(r'\b(?:' + re.escape(BASE) + '|' + re.escape(SOURCE) + r')\b')
 INVENTORY = Path('scripts/template-files.json')
 SCRIPT = Path('scripts/init_project.py')
+LAUNCHER = Path('scripts/init-project.sh')
 JOURNAL = Path('.riso-init')
 RECORD = Path('.riso.json')
 GRADLE = Path('app/build.gradle.kts')
@@ -32,7 +33,7 @@ AGENT_SETUP = re.compile(
 REMOVE = {Path(name) for name in (
     '.github/workflows/template.yml', 'scripts/tests/test_init.py', 'scripts/test-template.sh',
     'scripts/record-template.py', 'scripts/tests/replace_items.py',
-)} | {CHANGELOG}
+)} | {CHANGELOG, LAUNCHER, SCRIPT}
 KEYWORDS = set("""
 abstract actual annotation as assert boolean break byte by case catch char class companion const
 constructor continue crossinline data default delegate do double dynamic else enum expect extends
@@ -42,34 +43,6 @@ operator out override package param permits private protected public receiver re
 sealed set setparam short static strictfp super suspend switch synchronized tailrec this throw throws
 transient true try typealias typeof val var vararg void volatile when where while yield
 """.split())
-
-STUB = b'''"""Verify identity on repeat runs. The template generator has been removed."""
-import argparse
-import hashlib
-import json
-import os
-import sys
-from pathlib import Path
-
-parser = argparse.ArgumentParser()
-if sys.argv[1:] == ["--rollback"]:
-    backup = Path(".riso-init/before/scripts/init_project.py")
-    if (not backup.is_file() or backup.resolve() != backup.absolute()
-            or hashlib.sha256(backup.read_bytes()).hexdigest() != "GENERATOR_DIGEST"):
-        parser.error("No intact interrupted initialization to roll back.")
-    os.execv(sys.executable, [sys.executable, "-I", "-B", str(backup), "--rollback"])
-
-parser.add_argument("--name", required=True)
-parser.add_argument("--package", required=True)
-if any(arg == "--sample" or arg.startswith("--sample=") for arg in sys.argv[1:]):
-    parser.error("The Items starter is automatic. Retry without --sample empty.")
-parser.add_argument("--dry-run", action="store_true")
-args = parser.parse_args()
-saved = json.loads(Path(".riso.json").read_text(encoding="utf-8"))
-if (args.name, args.package) != (saved["name"], saved["package"]):
-    parser.error("Already initialized with a different identity. No files changed.")
-print("Already initialized")
-'''
 
 
 def check(condition, message):
@@ -168,14 +141,13 @@ def plan(name, package):
     check(manifest['schema'] == 1, 'Unsupported template inventory')
     files = {safe(Path(key)) for key in manifest['files']}
     identity_files = {GRADLE, SETTINGS, STRINGS, README}
-    retired_files = REMOVE | {SCRIPT}
-    check(identity_files | retired_files <= files, 'Incomplete template inventory')
+    check(identity_files | REMOVE <= files, 'Incomplete template inventory')
     sources = {p for p in files if p.suffix == '.kt'}
     for extra in set(safe(Path('app/src')).rglob('*.kt')) - sources:
         check(not REFERENCE.search(str(extra)) and not REFERENCE.search(safe(extra).read_text()),
               f'Additional Kotlin file needs a package decision: {extra}')
     changes = {}
-    for path in sorted(files - retired_files):
+    for path in sorted(files - REMOVE):
         check(path in identity_files or path in sources or path == AGENTS, f'Unknown managed path: {path}')
         if path == AGENTS and not path.exists():
             continue
@@ -199,8 +171,6 @@ def plan(name, package):
               f'Edited {path} would be removed. Rename it, then rename it back after initialization')
         changes[path] = (data, None, path.stat().st_mode)
     changes[INVENTORY] = (inventory, None, INVENTORY.stat().st_mode)
-    script = safe(SCRIPT).read_bytes()
-    changes[SCRIPT] = (script, STUB.replace(b'GENERATOR_DIGEST', digest(script).encode()), SCRIPT.stat().st_mode)
     return changes
 
 
@@ -224,7 +194,7 @@ def rollback():
     active = safe(JOURNAL / 'active').is_file()
     directories = [safe(Path(name)) for name in journal['directories']]
     restore = []
-    # Check the entire plan before changing even the launcher or identity.
+    # Check the entire plan before changing anything.
     for entry in reversed(journal['files']):
         path = safe(Path(entry['path']))
         current = digest(contents(path))
@@ -286,11 +256,14 @@ def apply(changes):
     try:
         for path, (before, after, _) in changes.items():
             check(contents(path) == before, f'File changed before apply: {path}')
-            replace(path, JOURNAL / 'after' / path if after is not None else None)
+            if path != LAUNCHER:
+                replace(path, JOURNAL / 'after' / path if after is not None else None)
     except (Exception, KeyboardInterrupt):
         rollback()
         raise
     retire_journal()
+    # Keep the launcher until nothing is left to roll back.
+    LAUNCHER.unlink(missing_ok=True)
     for path, (_, after, _) in changes.items():
         if after is None and path.suffix == '.kt':
             for parent in path.parents:

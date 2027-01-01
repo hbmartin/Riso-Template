@@ -317,8 +317,6 @@ def main():
     gradle(':app:lintDebug', ':app:detektMain', ':app:detektDebugAndroidTest', ':app:detektDebugScreenshotTest',
            ':app:validateDebugScreenshotTest', ':app:assembleDebugAndroidTest')
     release()
-    if (ROOT / 'scripts/test-template.sh').exists() and not os.getenv('GITHUB_ACTIONS'):
-        run('scripts/test-template.sh', '--build', capture=False, timeout=3600)
 
 
 if __name__ == '__main__':
