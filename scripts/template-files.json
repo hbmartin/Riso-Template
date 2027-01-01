@@ -13,7 +13,7 @@
     "app/src/debug/kotlin/me/haroldmartin/einkapp/diagnostics/Diagnostics.kt": "ee9448564e90f4565d34378cb6f169e02f6b40b031cf7ca25d346f7d64e0ac36",
     "app/src/main/kotlin/me/haroldmartin/einkapp/App.kt": "18a049db36e4d0ac25df4868f458d946466a5402dab9c200e6a6d09e3d52a868",
     "app/src/main/kotlin/me/haroldmartin/einkapp/Home.kt": "7ee80ac093434e669a41830a6462f53710f5d3a7df816c641d1b8b993e309554",
-    "app/src/main/kotlin/me/haroldmartin/einkapp/MainActivity.kt": "93895753a7dd71028a1f52af1ee49b398488ec015ffab2e30c6d54200fc07265",
+    "app/src/main/kotlin/me/haroldmartin/einkapp/MainActivity.kt": "bfcbf6b875b1cd585d3d24279e2d04e2a9a6d9eb7a86d47f3190f71f8f5d6b2c",
     "app/src/main/kotlin/me/haroldmartin/einkapp/foundation/EditorModel.kt": "66ad2169939d7b2048ae3a68c289f07f465b2ffdcab909be2e3b1d216f251bf9",
     "app/src/main/kotlin/me/haroldmartin/einkapp/foundation/EditorScaffold.kt": "755007bbe9a6add6aeff20f964c9e39a42299b4d53c957fb2fddddf549adb523",
     "app/src/main/kotlin/me/haroldmartin/einkapp/foundation/EditorState.kt": "3c2ea301a488a2edda21771300cd6951451368cee5cbdb8c028d46c11a3397c1",
