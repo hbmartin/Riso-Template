@@ -2,6 +2,14 @@
 
 Generated apps record the template version in `.riso.json`. The newest heading here is the current version.
 
+## 0.3.0
+
+- Generated apps now open an offline Items list with a name and description editor, adaptive panes and Settings. A shared editor keeps drafts, asks before leaving and handles requests to open a record.
+- Setup records the Items profile. Remove `--sample empty` from old commands. Existing app records and Settings keys stay unchanged.
+- Generated projects include first-feature guidance and a later onboarding review. The template tests replace Items with a checklist in a disposable generated project.
+- Host checks support JDK 21 discovery, summary output, optional parallel tests and per-test time limits. The preview checks use a small measured tolerance. Custom Detekt rules inherit their published options with documented exceptions.
+- Run the ordered device tests with `./scripts/emulator-test.sh` or install named debug copies with `./scripts/install-debug.sh --serial SERIAL --copy NAME`.
+
 ## 0.2.0
 
 - The quick check runs Detekt before the tests. Detekt also covers the unit, device and screenshot tests.

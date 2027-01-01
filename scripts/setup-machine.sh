@@ -35,8 +35,9 @@ for command in curl python3 sha256sum; do
 done
 # This version of sdkmanager installs packages without asking about their licenses.
 [[ $accept ]] || fail 'Review the licenses at https://developer.android.com/studio/terms, then run this again with --accept-licenses.'
-java=${JAVA_HOME:+$JAVA_HOME/bin/}java
-[[ $("$java" -version 2>&1) =~ version\ \"21[.\"] ]] || fail 'Install JDK 21 and point JAVA_HOME or PATH to it.'
+JAVA_HOME=$(python3 -B scripts/jdk.py)
+export JAVA_HOME
+export PATH="$JAVA_HOME/bin:$PATH"
 
 mkdir -p "$sdk"
 sdk=$(cd "$sdk" && pwd)

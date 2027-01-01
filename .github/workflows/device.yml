@@ -37,29 +37,7 @@ jobs:
           image="system-images;android-$API;default;x86_64"
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           "$tools/sdkmanager" "emulator" "$image"
-          # Keep the command-line tools and emulator on the same AVD directory.
-          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
-          mkdir -p "$ANDROID_AVD_HOME"
-          echo no | "$tools/avdmanager" create avd -n smoke -k "$image" --device pixel_6
-          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx smoke
-          adb start-server
-          deadline=$((SECONDS + 300))
-          "$ANDROID_HOME/emulator/emulator" -avd smoke -port 5554 -no-window -gpu swiftshader -no-snapshot -no-audio -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          emulator_pid=$!
-          until [[ "$(timeout 10 adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; do
-            if ! kill -0 "$emulator_pid" 2>/dev/null || (( SECONDS >= deadline )); then
-              adb devices -l
-              tail -100 "$RUNNER_TEMP/emulator.log"
-              exit 1
-            fi
-            sleep 3
-          done
-          if [[ "$SCREEN" == wide ]]; then
-            adb -s emulator-5554 shell wm size 2000x1450
-            adb -s emulator-5554 shell wm density 280
-            adb -s emulator-5554 shell settings put system font_scale 2
-          fi
-      - run: ./scripts/device-test.sh --serial emulator-5554
+          ./scripts/emulator-test.sh --api "$API" --screen "$SCREEN"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

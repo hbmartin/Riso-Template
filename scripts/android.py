@@ -9,6 +9,8 @@ import sys
 import zipfile
 from pathlib import Path
 
+from jdk import select_jdk
+
 ROOT = Path(__file__).resolve().parents[1]
 REPORTS = ROOT / 'build/reports'
 APKS = ROOT / 'app/build/outputs/apk'
@@ -75,9 +77,9 @@ def tool(name):
 
 
 def check_tools():
-    java = Path(os.environ['JAVA_HOME']) / 'bin/java' if os.getenv('JAVA_HOME') else 'java'
-    require(re.search(r'version "21[."]', run(java, '-version', merge_stderr=True)),
-            'Set JAVA_HOME and PATH to JDK 21.')
+    home = select_jdk()
+    os.environ['JAVA_HOME'] = str(home)
+    os.environ['PATH'] = str(home / 'bin') + os.pathsep + os.environ.get('PATH', '')
     installed('platforms', 'android.jar')
     tool('aapt2')
 
@@ -177,7 +179,7 @@ def inspect_release(apk, graph):
                     f'Unexpected desktop library: {path}')
             if path.endswith('.dex'):
                 data = archive.read(path)
-                for marker in (b'Back to settings', b'Simulated settings', b'Long item for testing', b'PagingExample'):
+                for marker in (b'Back to settings', b'Simulated settings', b'Long item for testing', b'PagingExample', b'open_item'):
                     require(marker not in data, 'Debug fixture in release APK')
     print(f'Checked {apk.name}: {app} {version} ({code}), launcher, backup, exports, permissions, R8, runtime graph.')
 
@@ -265,18 +267,49 @@ def release():
         print('Signing requires a clean Git checkout. No signing record written.')
 
 
+def summarize(command):
+    REPORTS.mkdir(parents=True, exist_ok=True)
+    log = REPORTS / 'verification.log'
+    print('Full verification log', log, flush=True)
+    with log.open('w', encoding='utf-8') as output, subprocess.Popen(
+            command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, errors='replace') as process:
+        for line in process.stdout:
+            output.write(line)
+            output.flush()
+            if line.startswith(('Gradle ', 'Checked ', 'FAILURE:', 'e:', 'BUILD FAILED')) or re.search(
+                    r'FAILED|[Tt]imed out|TestTimedOutException|^ERROR:|^FAIL:|: Error:', line):
+                print(line, end='', flush=True)
+        status = process.wait()
+    if status:
+        print(f'Verification failed ({status}). See {log}', file=sys.stderr)
+    else:
+        print('Verification passed.')
+    return status
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('command', choices=['release', 'verify'])
     parser.add_argument('--quick', action='store_true')
+    parser.add_argument('--summary', action='store_true', help='Save full output and print progress and failures')
+    parser.add_argument('--workers', type=int, choices=range(1, 5), help='Maximum parallel host test processes')
     args = parser.parse_args()
+    if args.summary:
+        command = [sys.executable, '-B', __file__, args.command]
+        if args.quick:
+            command.append('--quick')
+        if args.workers:
+            command.extend(('--workers', str(args.workers)))
+        raise SystemExit(summarize(command))
     check_tools()
     if args.command == 'release':
         release()
         return
     # A separate build reports style problems before any test runs. Tasks in one build can overlap.
     gradle(':app:detektDebug', ':app:detektDebugUnitTest')
-    gradle(':app:testDebugUnitTest', ':app:assembleDebug')
+    workers = [f'-PhostTestWorkers={args.workers}'] if args.workers else []
+    gradle(*workers, ':app:testDebugUnitTest', ':app:assembleDebug')
     if args.quick:
         return
     run(sys.executable, '-B', '-m', 'unittest', 'discover', '-s', 'scripts/tests', '-v',
