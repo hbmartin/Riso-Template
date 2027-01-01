@@ -10,6 +10,8 @@ internal interface Record {
 
 internal interface RecordStore<T : Record> {
     suspend fun read(): List<T>
+
+    /** Stores the record under its ID, in place of one that has it. Saving it again changes nothing. */
     suspend fun save(value: T): List<T>
 }
 

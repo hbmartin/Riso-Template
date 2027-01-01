@@ -2,9 +2,14 @@ package me.haroldmartin.einkapp
 
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -15,17 +20,23 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.haroldmartin.einkapp.items.Item
+import me.haroldmartin.einkapp.items.NAME_LIMIT
 import me.haroldmartin.einkapp.testing.MemoryRecords
 import me.haroldmartin.einkapp.testing.readySettings
 import me.haroldmartin.einkapp.testing.testEditor
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,7 +50,7 @@ class ItemsTest {
 
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
 
-    private fun show(store: MemoryRecords<Item>) {
+    private fun show(store: MemoryRecords) {
         val model = ui.runOnIdle { testEditor(store) }
         ui.setContent {
             val state by model.state.collectAsState()
@@ -49,7 +60,7 @@ class ItemsTest {
 
     @Test(timeout = 30_000)
     fun createCancelAndSave() {
-        val store = MemoryRecords<Item>()
+        val store = MemoryRecords()
         show(store)
         ui.onNodeWithText("Add item").performClick()
         ui.onNodeWithText("Save").assertIsNotEnabled()
@@ -84,6 +95,42 @@ class ItemsTest {
         assertEquals(2, store.attempts)
     }
 
+    @Test(timeout = 30_000)
+    fun longTextStopsAtTheLimit() {
+        show(MemoryRecords())
+        ui.onNodeWithText("Add item").performClick()
+        val note = hasText("Character limit reached: $NAME_LIMIT.", substring = true)
+        ui.onNode(nameField).performScrollTo().performTextReplacement("n".repeat(NAME_LIMIT + 1))
+        ui.onNode(nameField and hasText("n", substring = true)).assertDoesNotExist()
+        ui.onAllNodes(note).assertCountEquals(0)
+        ui.onNode(nameField).performTextReplacement("n".repeat(NAME_LIMIT))
+        ui.onNode(nameField and hasText("n".repeat(NAME_LIMIT))).assertExists()
+        ui.onNode(nameField).assert(SemanticsMatcher.expectValue(SemanticsProperties.MaxTextLength, NAME_LIMIT))
+        ui.onAllNodes(note).onFirst().assertExists()
+    }
+
+    @Test(timeout = 30_000)
+    fun keyboardLeavesTheEditorVisible() {
+        show(MemoryRecords())
+        ui.onNodeWithText("Add item").performClick()
+        val content = ui.activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        val keyboard = content.height * 3 / 5
+        ui.runOnIdle {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboard))
+                .setVisible(WindowInsetsCompat.Type.ime(), true)
+                .build()
+            ViewCompat.dispatchApplyWindowInsets(content, insets)
+        }
+        ui.waitForIdle()
+        val save = ui.onNodeWithText("Save").performScrollTo().fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Save ends at ${save.bottom} under a keyboard from ${content.height - keyboard}",
+            save.bottom <= content.height - keyboard,
+        )
+        ui.onNode(nameField).performScrollTo().assertIsDisplayed()
+    }
+
     private fun press(code: Int, isConsumed: Boolean = true) {
         // Robolectric's Compose input bypasses ViewRootImpl's unhandled key pass.
         ui.waitForIdle()
@@ -98,6 +145,19 @@ class ItemsTest {
             assertEquals("Key $code action $action", isConsumed, target != null)
         }
         ui.waitForIdle()
+    }
+
+    @Config(qualifiers = "w400dp-h700dp-port")
+    @Test(timeout = 30_000)
+    fun compactEditorTurnsPages() {
+        val entries = List(40) { Item(it.toLong() + 1, "Row $it", "Lines\n".repeat(60)) }
+        show(MemoryRecords(entries))
+        ui.onNodeWithText("Row 1").performTouchInput { click() }
+        ui.onNodeWithText("Edit item").assertIsDisplayed()
+        // The list left the screen with its page keys. They turn the editor's pages now.
+        ui.onNodeWithText("Row 0").assertDoesNotExist()
+        press(KeyEvent.KEYCODE_PAGE_DOWN)
+        ui.onNodeWithText("Edit item").assertIsNotDisplayed()
     }
 
     @Config(qualifiers = "w960dp-h600dp-land")

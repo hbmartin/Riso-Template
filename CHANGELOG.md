@@ -5,11 +5,13 @@ Generated apps record the template version in `.riso.json`. The newest heading h
 ## 0.3.0
 
 - Generated apps now open an offline Items list with a name and description editor, adaptive panes and Settings. A shared editor keeps drafts, asks before leaving and handles requests to open a record.
+- The editor stays above the soft keyboard. Name and Description stop at 200 and 10,000 characters. A new record gets a random ID with its draft, so two windows cannot overwrite each other's new items and saving a draft twice stores it once. Settings can always be left, also while the unsaved changes prompt waits.
 - Setup deletes its own scripts when it finishes. Apps created with an earlier version can delete `scripts/init-project.sh` and `scripts/init_project.py`. `./scripts/verify.sh` no longer runs `scripts/test-template.sh --build`. Run it directly in the template.
 - Setup records the Items profile. Remove `--sample empty` from old commands. Existing app records and Settings keys stay unchanged.
 - Generated projects include first-feature guidance and a later onboarding review. The template tests replace Items with a checklist in a disposable generated project.
 - Host checks support JDK 21 discovery, summary output, optional parallel tests and per-test time limits. The preview checks use a small measured tolerance. Custom Detekt rules inherit their published options with documented exceptions.
 - Run the ordered device tests with `./scripts/emulator-test.sh` or install named debug copies with `./scripts/install-debug.sh --serial SERIAL --copy NAME`.
+- An interrupted `./scripts/emulator-test.sh` waits for the tests to uninstall and removes its own install record. The scripts ask a `java` launcher on `PATH` for its JDK, and `--summary` ends a failed run with the last lines it had hidden.
 - Setup stops instead of deleting notes written inside the `AGENTS.md` setup block, and titles that file with the app name.
 - Agents draft upstream issues and file them only after the user approves.
 

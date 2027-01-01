@@ -7,12 +7,23 @@ import sys
 from pathlib import Path
 
 
+def launcher_home(java):
+    """Ask the launcher where its JDK is. A version manager's shim or the macOS stub is not inside one."""
+    try:
+        result = subprocess.run([java, '-XshowSettings:properties', '-version'], stderr=subprocess.STDOUT,
+                                stdout=subprocess.PIPE, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    home = re.search(r'^\s*java\.home = (.+)$', result.stdout, re.M)
+    return Path(home[1].strip()) if result.returncode == 0 and home else None
+
+
 def candidates():
     for variable in ('JAVA_HOME', 'JAVA_HOME_21_X64', 'JAVA_HOME_21_ARM64', 'JDK_21'):
         if os.getenv(variable):
             yield Path(os.environ[variable])
-    if java := shutil.which('java'):
-        yield Path(java).resolve().parents[1]
+    if (java := shutil.which('java')) and (home := launcher_home(java)):
+        yield home
     if sys.platform == 'darwin':
         helper = subprocess.run(['/usr/libexec/java_home', '-F', '-v', '21'], capture_output=True, text=True)
         if helper.returncode == 0:

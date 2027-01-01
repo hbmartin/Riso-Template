@@ -14,6 +14,8 @@ import me.haroldmartin.einkapp.foundation.Destination
 import me.haroldmartin.einkapp.foundation.EditorActions
 import me.haroldmartin.einkapp.foundation.EditorState
 import me.haroldmartin.einkapp.foundation.ListPane
+import me.haroldmartin.einkapp.foundation.limitNote
+import me.haroldmartin.einkapp.foundation.textLimit
 import me.haroldmartin.riso.RisoButton
 import me.haroldmartin.riso.RisoButtonEmphasis
 import me.haroldmartin.riso.RisoEmptyState
@@ -21,6 +23,9 @@ import me.haroldmartin.riso.RisoListItem
 import me.haroldmartin.riso.RisoPagedColumn
 import me.haroldmartin.riso.RisoTextField
 import me.haroldmartin.riso.RisoTheme
+
+private val nameLimit = textLimit(NAME_LIMIT)
+private val descriptionLimit = textLimit(DESCRIPTION_LIMIT)
 
 @Composable
 internal fun ItemRows(state: EditorState<Item>, actions: EditorActions<Item>, pane: ListPane) {
@@ -63,7 +68,9 @@ internal fun ItemFields(item: Item, isEnabled: Boolean, onEdit: (Item) -> Unit) 
             modifier = Modifier.testTag("name"),
             enabled = isEnabled,
             label = stringResource(R.string.item_name),
+            supportingText = limitNote(item.name, NAME_LIMIT),
             lineLimits = TextFieldLineLimits.SingleLine,
+            inputTransformation = nameLimit,
         )
         RisoTextField(
             value = item.description,
@@ -71,7 +78,9 @@ internal fun ItemFields(item: Item, isEnabled: Boolean, onEdit: (Item) -> Unit) 
             modifier = Modifier.testTag("description"),
             enabled = isEnabled,
             label = stringResource(R.string.description),
+            supportingText = limitNote(item.description, DESCRIPTION_LIMIT),
             lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3),
+            inputTransformation = descriptionLimit,
         )
     }
 }

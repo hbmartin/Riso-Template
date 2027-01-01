@@ -6,6 +6,7 @@
     <string name="edit_item">Edit item</string>
     <string name="item_name">Name</string>
     <string name="description">Description</string>
+    <string name="limit_reached">Character limit reached: %1$d.</string>
     <string name="save">Save</string>
     <string name="saving">Saving…</string>
     <string name="cancel">Cancel</string>

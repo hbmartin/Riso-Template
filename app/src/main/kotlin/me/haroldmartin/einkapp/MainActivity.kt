@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Not kept with setIntent(). Nothing reads it later, and device tests follow the Activity by its launch intent.
         openRequestedItem(intent)
     }
 

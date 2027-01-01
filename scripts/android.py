@@ -1,5 +1,6 @@
 """Host checks shared by the template and initialized applications."""
 import argparse
+import collections
 import hashlib
 import json
 import os
@@ -271,17 +272,23 @@ def summarize(command):
     REPORTS.mkdir(parents=True, exist_ok=True)
     log = REPORTS / 'verification.log'
     print('Full verification log', log, flush=True)
+    # Unbuffered, so these scripts' own messages keep their place among the output of the tools they start.
     with log.open('w', encoding='utf-8') as output, subprocess.Popen(
-            command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, errors='replace') as process:
+            command, cwd=ROOT, env=dict(os.environ, PYTHONUNBUFFERED='1'), stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True, errors='replace') as process:
+        # A failure the patterns below do not know, such as one of these scripts' own messages, ends the output.
+        hidden = collections.deque(maxlen=15)
         for line in process.stdout:
             output.write(line)
             output.flush()
             if line.startswith(('Gradle ', 'Checked ', 'FAILURE:', 'e:', 'BUILD FAILED')) or re.search(
                     r'FAILED|[Tt]imed out|TestTimedOutException|^ERROR:|^FAIL:|: Error:', line):
                 print(line, end='', flush=True)
+            elif line.strip():
+                hidden.append(line)
         status = process.wait()
     if status:
+        print(*hidden, sep='', end='', flush=True)
         print(f'Verification failed ({status}). See {log}', file=sys.stderr)
     else:
         print('Verification passed.')

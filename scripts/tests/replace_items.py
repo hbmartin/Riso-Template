@@ -24,7 +24,7 @@ def change(path, before, after):
 def adapt(path):
     # Only touch the integration points, feature-specific tests, previews and feature package.
     text = path.read_text().replace('items', 'tasks').replace('Item', 'Task').replace('itemModel', 'taskModel')
-    text = text.replace('Edit item', 'Edit task').replace('Add item', 'Add task')
+    text = text.replace('Edit item', 'Edit task').replace('Add item', 'Add task').replace('item data', 'task data')
     text = re.sub(r'(^import me\.example\..*\n)+', lambda group: ''.join(sorted(group[0].splitlines(True))), text, flags=re.M)
     target = path.with_name(path.name.replace('Item', 'Task'))
     if target != path:
@@ -77,6 +77,8 @@ import PROJECT.foundation.Destination
 import PROJECT.foundation.EditorActions
 import PROJECT.foundation.EditorState
 import PROJECT.foundation.ListPane
+import PROJECT.foundation.limitNote
+import PROJECT.foundation.textLimit
 import me.haroldmartin.riso.RisoButton
 import me.haroldmartin.riso.RisoListItem
 import me.haroldmartin.riso.RisoPagedColumn
@@ -84,10 +86,15 @@ import me.haroldmartin.riso.RisoSwitchRow
 import me.haroldmartin.riso.RisoTextField
 import me.haroldmartin.riso.RisoTheme
 
+private val titleLimit = textLimit(NAME_LIMIT)
+private val stepsLimit = textLimit(DESCRIPTION_LIMIT)
+
 @Composable
 internal fun TaskRows(state: EditorState<Task>, actions: EditorActions<Task>, pane: ListPane) {
     Column(verticalArrangement = Arrangement.spacedBy(RisoTheme.spacing.medium)) {
-        RisoButton(onClick = { actions.navigate(Destination.Add) }) { Text(stringResource(R.string.add_task)) }
+        RisoButton(onClick = { actions.navigate(Destination.Add) }, enabled = !state.isSaving) {
+            Text(stringResource(R.string.add_task))
+        }
         if (state.records.isEmpty()) {
             Text(stringResource(R.string.empty_tasks))
             Text(stringResource(R.string.empty_hint))
@@ -102,6 +109,7 @@ internal fun TaskRows(state: EditorState<Task>, actions: EditorActions<Task>, pa
                     title = { Text(task.title) },
                     supporting = { Text(stringResource(if (task.isDone) R.string.completed else R.string.pending)) },
                     selected = state.session.draft?.id == task.id,
+                    enabled = !state.isSaving,
                     onClick = { actions.navigate(Destination.Open(task.id)) },
                 )
             }
@@ -117,7 +125,9 @@ internal fun TaskFields(task: Task, isEnabled: Boolean, onEdit: (Task) -> Unit) 
             value = task.title,
             modifier = Modifier.testTag("name"),
             label = stringResource(R.string.task_title),
+            supportingText = limitNote(task.title, NAME_LIMIT),
             enabled = isEnabled,
+            inputTransformation = titleLimit,
             onValueChange = { onEdit(task.copy(title = it)) },
         )
         RisoSwitchRow(
@@ -128,7 +138,9 @@ internal fun TaskFields(task: Task, isEnabled: Boolean, onEdit: (Task) -> Unit) 
         RisoTextField(
             value = task.steps,
             label = stringResource(R.string.steps),
+            supportingText = limitNote(task.steps, DESCRIPTION_LIMIT),
             enabled = isEnabled,
+            inputTransformation = stepsLimit,
             onValueChange = { onEdit(task.copy(steps = it)) },
         )
     }

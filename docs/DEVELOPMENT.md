@@ -31,8 +31,8 @@ The minimum device API is 29. The target is 37. The compiler needs the 37.1 plat
 Start with one action a real user wants to finish. If you work with an agent, describe what should happen and how you will recognize success. Try the first working feature before the separate documentation, branding, privacy, licensing and language review in `AGENTS.md`.
 
 1. Run the starter. Add Pencil and Ruler. Rename Pencil and press Back. Cancel keeps your edits. Discard forgets them. Save writes them before going to the requested screen. Settings uses a separate store.
-2. Replace the `items` package with your data class, validation, draft defaults, store, rows and editor. For a checklist, use a task title, steps and completion switch. Compare immutable values to detect changes. Keep a positive, stable ID across renames. Implement `RecordStore` so a successful write returns the updated collection. Report read and write failures with `IOException`. Keep a versioned file and migrate old formats before changing field names. The sample rejects malformed data and unsupported versions without overwriting them. Use a different file for an unrelated feature.
-3. In `Home.kt`, change `Feature`, `createFeature` and the calls to the row and field composables. Keep the rest of the app independent of the record type. `EditorModel` stores only navigation and the draft in saved state. Keep drafts small enough for Android saved state. For long documents, persist a draft separately and restore its ID.
+2. Replace the `items` package with your data class, validation, draft defaults, store, rows and editor. For a checklist, use a task title, steps and completion switch. Compare immutable values to detect changes. The editor gives a new record a random positive ID when it creates the draft. Store each record under its ID and replace one that already has it. Then two windows never share an ID, and saving a draft twice stores it once. Keep that ID stable across renames. Implement `RecordStore` so a successful write returns the updated collection. Report read and write failures with `IOException`. Keep a versioned file and migrate old formats before changing field names. The sample rejects malformed data and unsupported versions without overwriting them. Use a different file for an unrelated feature.
+3. In `Home.kt`, change `Feature`, `createFeature` and the calls to the row and field composables. Keep the rest of the app independent of the record type. `EditorModel` stores only navigation and the draft in saved state. Keep drafts small enough for Android saved state. The sample caps its fields with `textLimit`. For long documents, persist a draft separately and restore its ID.
 4. Keep `EditorScaffold` for automatic pane selection. A compact window shows the editor alone. Wide windows show both panes and tall ones stack them. The scaffold owns insets. Use a bounded `RisoPagedColumn` with the supplied state, keys and stable item keys for the list. The editor already has a paged scroll container. Use `RisoTheme` spacing and typography. Send edits through callbacks and collect observable state with lifecycle awareness at the owner.
 5. Update string resources, test data, device journeys and feature previews. Delete the old feature and obsolete reference images. Verify Settings, Back, switching records with a dirty draft, retry, and paging at large text sizes and in RTL. Use the [device checklist](DEVICE-TESTING.md). When ready to brand the app, replace the foreground in `res/drawable/press.xml` and inspect launcher masks.
 
@@ -40,11 +40,12 @@ The template's `scripts/test-template.sh --build` demonstrates the replacement i
 
 ## Open the app from a widget, notification or other app
 
-Create the first item in an ordinary debug build. With that app open or stopped, try the following command from the project root. Use a different numeric ID to open another saved record.
+Create an item in an ordinary debug build. From the project root, the second command prints the saved items with their IDs. With that app open or stopped, run the third with one of those IDs in place of `ID`.
 
 ```sh
 package=$(python3 -B -c 'import sys; sys.path.insert(0,"scripts"); from android import coordinates; print(coordinates()[0])')
-adb -s SERIAL shell am start -n "$package.debug/$package.MainActivity" --el open_item 1
+adb -s SERIAL shell run-as "$package.debug" cat files/datastore/items.json
+adb -s SERIAL shell am start -n "$package.debug/$package.MainActivity" --el open_item ID
 ```
 
 Only the debug source set reads `open_item`. The release parser ignores the example. To support real entry points, replace the release parser with the app's validated contract. Keep `Destination.Open` and the saved request in the shared editor. A request for a missing item leaves the current edit alone. A different saved item goes through the same unsaved changes prompt. Cancel drops that request. A failed save keeps the draft and destination for Retry.

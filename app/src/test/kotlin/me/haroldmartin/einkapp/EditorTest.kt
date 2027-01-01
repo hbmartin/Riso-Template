@@ -8,6 +8,7 @@ import me.haroldmartin.einkapp.foundation.Destination
 import me.haroldmartin.einkapp.foundation.Load
 import me.haroldmartin.einkapp.items.Item
 import me.haroldmartin.einkapp.items.ItemSerializer
+import me.haroldmartin.einkapp.items.saving
 import me.haroldmartin.einkapp.testing.MemoryRecords
 import me.haroldmartin.einkapp.testing.testEditor
 import org.junit.Assert.assertEquals
@@ -18,6 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 
@@ -110,6 +112,67 @@ class EditorTest {
         model.retryLoad()
         assertEquals(ruler, model.state.value.session.draft)
         assertEquals(0, store.attempts)
+    }
+
+    @Test(timeout = 30_000)
+    fun settingsClosesOverRestoredPrompt() {
+        val first = testEditor(store, handle)
+        first.navigate(Destination.Open(1))
+        first.edit(edited)
+        first.navigate(Destination.Open(2))
+        assertTrue(first.state.value.isPromptOpen)
+        val gate = CompletableDeferred<Unit>()
+        store.readGate = gate
+        val restored = testEditor(store, handle)
+        restored.navigate(Destination.Settings)
+        assertTrue(restored.state.value.session.isSettingsOpen)
+        gate.complete(Unit)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(restored.state.value.isPromptOpen)
+        restored.navigate(Destination.Home)
+        assertFalse(restored.state.value.session.isSettingsOpen)
+        assertTrue(restored.state.value.isPromptOpen)
+        assertEquals(edited, restored.state.value.session.draft)
+    }
+
+    @Test(timeout = 30_000)
+    fun twoEditorsKeepBothNewRecords() {
+        val editors = listOf(testEditor(store) to "Eraser", testEditor(store) to "Compass")
+        val drafts = editors.map { (editor, label) ->
+            editor.navigate(Destination.Add)
+            val blank = checkNotNull(editor.state.value.session.draft)
+            Item(blank.id, label).also(editor::edit)
+        }
+        // Both lists were read before either save, so neither editor knows the other's new record.
+        editors.forEach { (editor, _) -> editor.save() }
+        assertEquals(listOf(pencil, ruler) + drafts, store.records)
+        assertEquals(4, store.records.map { it.id }.toSet().size)
+    }
+
+    @Test(timeout = 30_000)
+    fun repeatedSaveStoresOneRecord() {
+        val first = testEditor(store, handle)
+        first.navigate(Destination.Add)
+        val blank = checkNotNull(first.state.value.session.draft)
+        val draft = Item(blank.id, "Eraser")
+        first.edit(draft)
+        // Android took this snapshot before the save finished and restores it after the process died.
+        val snapshot = SavedStateHandle(handle.keys().associateWith { handle.get<String>(it) })
+        first.save()
+        assertEquals(listOf(pencil, ruler, draft), store.records)
+        val restored = testEditor(store, snapshot)
+        assertEquals(draft, restored.state.value.session.draft)
+        restored.save()
+        assertEquals(listOf(pencil, ruler, draft), store.records)
+    }
+
+    @Test(timeout = 30_000)
+    fun unreadableIdRefusesTheSave() {
+        val file = ItemSerializer.defaultValue.copy(items = listOf(pencil))
+        listOf(0L, -1L, Long.MAX_VALUE).forEach { id ->
+            assertThrows(IOException::class.java) { file.saving(Item(id, "Unreadable")) }
+        }
+        assertEquals(listOf(edited), file.saving(edited).items)
     }
 
     @Test(timeout = 30_000)

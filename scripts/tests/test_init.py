@@ -380,6 +380,8 @@ class InitializerTest(unittest.TestCase):
             if retired.exists():
                 self.assertFalse(init.JOURNAL.exists())
                 (retired / 'active').unlink()
+                # The interrupted cleanup never finishes. Finish it after the test instead of at garbage collection.
+                self.addCleanup(cleanup, directory)
                 raise KeyboardInterrupt
             cleanup(directory)
 

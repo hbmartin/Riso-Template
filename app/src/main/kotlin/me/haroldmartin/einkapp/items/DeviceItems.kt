@@ -5,6 +5,7 @@ import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.Serializer
 import androidx.datastore.dataStore
 import me.haroldmartin.einkapp.foundation.RecordStore
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import kotlinx.coroutines.flow.first
@@ -12,11 +13,31 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
+private const val VERSION = 1
+
 @Serializable
-internal data class ItemFile(val version: Int, val items: List<Item>)
+internal data class ItemFile(val version: Int, val items: List<Item>) {
+    /** The only files the reader accepts. A write that would store anything else fails instead. */
+    val isSupported: Boolean
+        get() = version == VERSION && items.map { it.id }.toSet().size == items.size &&
+            items.all { it.id > 0L && it.id < Long.MAX_VALUE && it.isValid }
+}
+
+/** Stores the item under its ID. One that is already there keeps its place. */
+@Throws(IOException::class)
+internal fun ItemFile.saving(value: Item): ItemFile {
+    val updated = if (items.any { it.id == value.id }) {
+        items.map { if (it.id == value.id) value else it }
+    } else {
+        items + value
+    }
+    val file = copy(items = updated)
+    if (!file.isSupported) throw IOException("Unsupported item data")
+    return file
+}
 
 internal object ItemSerializer : Serializer<ItemFile> {
-    override val defaultValue = ItemFile(1, emptyList())
+    override val defaultValue = ItemFile(VERSION, emptyList())
 
     override suspend fun readFrom(input: InputStream): ItemFile {
         val file = try {
@@ -24,11 +45,7 @@ internal object ItemSerializer : Serializer<ItemFile> {
         } catch (error: SerializationException) {
             throw CorruptionException("Invalid item data", error)
         }
-        val ids = file.items.map { it.id }.toSet()
-        val hasInvalidItem = file.items.any { it.id <= 0L || it.id == Long.MAX_VALUE || !it.isValid }
-        if (file.version != defaultValue.version || ids.size != file.items.size || hasInvalidItem) {
-            throw CorruptionException("Unsupported item data")
-        }
+        if (!file.isSupported) throw CorruptionException("Unsupported item data")
         return file
     }
 
@@ -43,12 +60,5 @@ private val Context.collection by dataStore(fileName = "items.json", serializer 
 internal class DeviceItems(private val context: Context) : RecordStore<Item> {
     override suspend fun read() = context.collection.data.first().items
 
-    override suspend fun save(value: Item): List<Item> = context.collection.updateData { file ->
-        val updated = if (file.items.any { it.id == value.id }) {
-            file.items.map { if (it.id == value.id) value else it }
-        } else {
-            file.items + value
-        }
-        file.copy(items = updated)
-    }.items
+    override suspend fun save(value: Item): List<Item> = context.collection.updateData { it.saving(value) }.items
 }

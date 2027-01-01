@@ -12,6 +12,8 @@ import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from jdk import select_jdk
+
 BASE = 'me.haroldmartin.einkapp'
 SOURCE = BASE.replace('.', '/')
 REFERENCE = re.compile(r'\b(?:' + re.escape(BASE) + '|' + re.escape(SOURCE) + r')\b')
@@ -308,8 +310,10 @@ def main():
         print(args.package + suffix)
     for path, (before, after, _) in changes.items():
         print('add' if before is None else 'remove' if after is None else 'edit', path)
-    if not shutil.which('java') and not os.getenv('JAVA_HOME'):
-        print('Missing JDK 21. Set JAVA_HOME.')
+    try:
+        select_jdk()
+    except ValueError as error:
+        print(error)
     if not (os.getenv('ANDROID_HOME') or os.getenv('ANDROID_SDK_ROOT') or Path('local.properties').exists()):
         print('Set ANDROID_HOME before building.')
     if not shutil.which('adb'):
