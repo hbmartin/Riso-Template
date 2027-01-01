@@ -264,7 +264,7 @@ def apply(changes):
     retire_journal()
     # Keep the setup scripts until nothing is left to roll back.
     for path in (LAUNCHER, SCRIPT):
-        path.unlink(missing_ok=True)
+        safe(path).unlink(missing_ok=True)
     for path, (_, after, _) in changes.items():
         if after is None and path.suffix == '.kt':
             for parent in path.parents:
